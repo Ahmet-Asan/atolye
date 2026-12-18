@@ -93,14 +93,26 @@ export async function openProvider(id, cwd) {
         delete env.GOOGLE_API_KEY;
       }
       const answer = await new Promise((resolve, reject) => {
-        const process = execFile(cli[id](), args, {
+        let requiresLogin = false;
+        const child = execFile(cli[id](), args, {
           cwd: directory, env, timeout: 10 * 60_000, maxBuffer: 2 * 1024 * 1024,
         }, (error, stdout, stderr) => {
-          if (error) reject(new Error((stderr || stdout || error.code || 'CLI başarısız.').toString().trim().slice(0, 1200)));
+          if (requiresLogin) reject(new Error('Antigravity oturumu gerekli. Sağlayıcı bağlantısından Google ile giriş yapın.'));
+          else if (error) reject(new Error((stderr || stdout || error.code || 'CLI başarısız.').toString().trim().slice(0, 1200)));
           else resolve(stdout.trim());
         });
-        process.stdin.on('error', () => {});
-        process.stdin.end(id === 'claude' ? prompt : undefined);
+        if (id === 'antigravity') {
+          let diagnostics = '';
+          child.stderr.on('data', (chunk) => {
+            diagnostics = (diagnostics + chunk).slice(-2048);
+            if (/authentication required|not authenticated|login required/i.test(diagnostics)) {
+              requiresLogin = true;
+              child.kill();
+            }
+          });
+        }
+        child.stdin.on('error', () => {});
+        child.stdin.end(id === 'claude' ? prompt : undefined);
       });
       if (!answer) throw new Error('Sağlayıcı boş bir sonuç döndürdü.');
       return answer;
