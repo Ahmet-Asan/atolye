@@ -236,3 +236,5 @@ dialog::backdrop { background: #080e0bd9; }
 @media (prefers-reduced-motion: reduce) {
   .person-body, .person.working .person-body, .person.working .person-arm.right { animation: none; }
 }
+.station { pointer-events: none; }
+.station button { pointer-events: auto; }
