@@ -154,23 +154,54 @@ function Dialog({ title, icon: Icon, onClose, children }) {
   </dialog>;
 }
 
-function Track({ media }) {
-  if (!media || !/^[a-zA-Z0-9_-]{11}$/.test(media.video)) return null;
-  const embed = `https://www.youtube-nocookie.com/embed/${media.video}?autoplay=1&playsinline=1`;
+function Track({ media, slot, version }) {
+  const [uploadedVersion, setUploadedVersion] = useState(0);
+  const loaded = Math.max(version || 0, uploadedVersion);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState('');
+  if (!media) return null;
+
+  async function upload(event) {
+    const input = event.currentTarget;
+    const file = input.files[0];
+    if (!file) return;
+    setUploading(true);
+    setError('');
+    try {
+      if (file.size > 40 * 1024 * 1024) throw new Error('MP3 en fazla 40 MB olabilir.');
+      const response = await fetch(`/api/tracks/${slot}`, {
+        method: 'POST', headers: { 'Content-Type': 'audio/mpeg' }, body: file,
+      });
+      const value = await response.json();
+      if (!response.ok) throw new Error(value.error);
+      setUploadedVersion(value.version);
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      input.value = '';
+      setUploading(false);
+    }
+  }
+
   return <section className="track" aria-label="Oynatılan müzik">
     <div><Music2 size={17} /><strong>{media.title}</strong></div>
-    <iframe src={embed} title={media.title} allow="autoplay; encrypted-media; fullscreen"
-      referrerPolicy="strict-origin-when-cross-origin" allowFullScreen />
-    <a href={`https://www.youtube.com/watch?v=${media.video}`} target="_blank" rel="noreferrer">YouTube’da aç <ArrowRight size={13} /></a>
+    {loaded
+      ? <audio key={loaded} autoPlay controls src={`/api/tracks/${slot}?v=${loaded}`}
+          aria-label={media.title} onError={() => setError('MP3 oynatılamadı. Başka bir dosya seçin.')} />
+      : <p className="muted">Bu oda için bir MP3 dosyası seçin.</p>}
+    {error && <p className="alert" role="alert">{error}</p>}
+    <label className="track-file">{uploading ? 'Yükleniyor…' : loaded ? 'MP3’ü değiştir' : 'MP3 seç'}
+      <input type="file" accept=".mp3,audio/mpeg" disabled={uploading} onChange={upload} />
+    </label>
   </section>;
 }
 
-function Notes({ notes, action, profile }) {
+function Notes({ notes, action, profile, version }) {
   const [kind, setKind] = useState('Sorun');
   const [note, setNote] = useState('');
   const [author, setAuthor] = useState('');
   return <div className="wall">
-    <Track media={profile.media} />
+    <Track media={profile.media} slot="board" version={version} />
     <form onSubmit={async (event) => {
       event.preventDefault();
       if (await action('notes', { kind, author, note })) setNote('');
@@ -192,9 +223,9 @@ function Notes({ notes, action, profile }) {
   </div>;
 }
 
-function Welcome({ ceremonies, profile }) {
+function Welcome({ ceremonies, profile, version }) {
   return <section className="welcome-list">
-    <Track media={profile.media} />
+    <Track media={profile.media} slot="welcome" version={version} />
     {ceremonies.length ? ceremonies.map((entry) => <article key={entry.id}>
       <Music2 size={18} />
       <div><h3>{entry.name} ekibe katıldı</h3>
@@ -350,8 +381,8 @@ function App() {
       icon={{ board: MessageSquare, welcome: Music2, appearance: Settings2, provider: Code2 }[dialog]} onClose={() => { setDialog(null); setError(''); setNotice(''); }}>
       {error && <p className="alert" role="alert">{error}</p>}
       {notice && <p className="notice" role="status">{notice}</p>}
-      {dialog === 'board' && <Notes notes={state?.notes || []} action={action} profile={profile.board} />}
-      {dialog === 'welcome' && <Welcome ceremonies={state?.ceremonies || []} profile={profile.welcome} />}
+      {dialog === 'board' && <Notes notes={state?.notes || []} action={action} profile={profile.board} version={profile.tracks?.board} />}
+      {dialog === 'welcome' && <Welcome ceremonies={state?.ceremonies || []} profile={profile.welcome} version={profile.tracks?.welcome} />}
       {dialog === 'appearance' && profile && <Settings profile={profile} action={action} members={profile.members} />}
       {dialog === 'provider' && <>
         {Object.entries(providers).map(([id, option]) => <label className="provider" key={id}>

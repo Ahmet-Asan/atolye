@@ -77,11 +77,11 @@ h1 { font-size: clamp(29px, 3.5vw, 47px); letter-spacing: -.048em; line-height: 
 .floor-controls { position: absolute; right: 10px; top: 10px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; padding: 3px; border: 1px solid var(--line); border-radius: 6px; background: #101915e8; }
 .floor-controls button { background: none; color: var(--dim); padding: 5px 8px; border: 0; border-radius: 4px; font: 11px var(--mono); }
 .floor-controls button[aria-pressed="true"] { color: var(--text); background: #294835; }
-.track { margin-bottom: 16px; }
-.track div, .track a { display: flex; align-items: center; gap: 7px; }
-.track div { color: var(--accent); font-size: 13px; margin-bottom: 8px; }
-.track a { color: var(--dim); margin-top: 5px; font-size: 12px; width: max-content; }
-.track iframe { display: block; width: 100%; aspect-ratio: 16 / 9; min-height: 200px; border: 1px solid var(--line); border-radius: 7px; background: #080d0a; }
+.track { margin-bottom: 16px; padding: 10px; border: 1px solid var(--line); border-radius: 7px; }
+.track div { display: flex; align-items: center; gap: 7px; color: var(--accent); font-size: 13px; margin-bottom: 8px; }
+.track audio { display: block; width: 100%; height: 38px; margin-bottom: 8px; }
+.track-file { gap: 4px; color: var(--dim); }
+.track-file input { font-size: 11px; }
 .stage-pin { --role: #eab180; font-size: 12px; }
 .stage-spotlight { font: 11px var(--mono); background: #201a11e8; border-radius: 4px; color: #f7db9b; padding: 4px 7px; white-space: nowrap; }
 .stage-spotlight i { display: inline-block; border-radius: 50%; width: 6px; height: 6px; margin-right: 5px; background: #f7db9b; box-shadow: 0 0 8px #f7db9b; }

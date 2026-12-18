@@ -10,8 +10,9 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const dist = join(root, 'dist');
 const profilePath = process.env.ATOLYE_PROFILE ? resolve(process.env.ATOLYE_PROFILE) : null;
 const preset = profilePath ? JSON.parse(readFileSync(profilePath, 'utf8')) : {};
-const embeds = [preset.board?.media, preset.welcome?.media].some((media) => /^[a-zA-Z0-9_-]{11}$/.test(media?.video || ''));
-const frames = embeds ? '; frame-src https://www.youtube-nocookie.com' : '';
+const trackSlots = Object.fromEntries(['board', 'welcome'].filter((id) => preset[id]?.media?.title).map((id) => [id, preset[id].media]));
+const mediaPolicy = Object.keys(trackSlots).length ? "; media-src 'self'" : '';
+const maxTrackSize = 40 * 1024 * 1024;
 const workshop = new Workshop(
   process.env.ATOLYE_DATA || join(process.cwd(), '.atolye', basename(profilePath || 'public', '.json')),
   (agent, run) => {
@@ -50,6 +51,10 @@ async function status(refresh) {
 function profile() {
   return {
     ...defaults, ...appearance,
+    tracks: Object.fromEntries(Object.keys(trackSlots).map((id) => {
+      const file = trackFile(id);
+      return [id, existsSync(file) ? statSync(file).mtimeMs : null];
+    })),
     agents: baseline.map((agent) => ({ ...agent, ...defaults.agents[agent.id], ...appearance.agents?.[agent.id] })),
   };
 }
@@ -87,6 +92,60 @@ function staticFile(response, path) {
   createReadStream(path).pipe(response);
 }
 
+function trackFile(id) {
+  return join(workshop.data, `track-${id}.mp3`);
+}
+
+function streamTrack(request, response, file) {
+  if (!existsSync(file)) return json(response, { error: 'MP3 henüz eklenmedi.' }, 404);
+  const size = statSync(file).size;
+  const range = request.headers.range;
+  let start = 0;
+  let end = size - 1;
+  if (range) {
+    const part = /^bytes=(\d*)-(\d*)$/.exec(range);
+    if (!part || (!part[1] && !part[2])) {
+      response.writeHead(416, { 'content-range': `bytes */${size}` }).end();
+      return;
+    }
+    start = part[1] ? Number(part[1]) : Math.max(0, size - Number(part[2]));
+    end = part[1] && part[2] ? Math.min(Number(part[2]), end) : end;
+    if (start > end || start >= size) {
+      response.writeHead(416, { 'content-range': `bytes */${size}` }).end();
+      return;
+    }
+    response.setHeader('content-range', `bytes ${start}-${end}/${size}`);
+  }
+  response.writeHead(range ? 206 : 200, {
+    'content-type': 'audio/mpeg',
+    'accept-ranges': 'bytes',
+    'content-length': end - start + 1,
+    'cache-control': 'no-store',
+  });
+  createReadStream(file, { start, end }).pipe(response);
+}
+
+async function saveTrack(request, id) {
+  if (request.headers['content-type'] !== 'audio/mpeg') throw new Error('Yalnızca MP3 dosyası yüklenebilir.');
+  if (Number(request.headers['content-length']) > maxTrackSize) throw new Error('MP3 en fazla 40 MB olabilir.');
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > maxTrackSize) throw new Error('MP3 en fazla 40 MB olabilir.');
+    chunks.push(chunk);
+  }
+  const audio = Buffer.concat(chunks);
+  const tagged = audio.subarray(0, 3).toString('ascii') === 'ID3' && audio.length >= 10;
+  const framed = audio.length >= 4 && audio[0] === 0xff && (audio[1] & 0xe0) === 0xe0 && (audio[1] & 0x06) === 0x02;
+  if (!tagged && !framed) throw new Error('Geçerli bir MP3 dosyası seçin.');
+  const destination = trackFile(id);
+  const temporary = destination + '.' + randomUUID() + '.tmp';
+  writeFileSync(temporary, audio, { mode: 0o600 });
+  renameSync(temporary, destination);
+  return { version: statSync(destination).mtimeMs };
+}
+
 async function route(request, response) {
   const address = `${host}:${server.address().port}`;
   const local = `http://${address}`;
@@ -96,7 +155,10 @@ async function route(request, response) {
   }
   const url = new URL(request.url, local);
   const path = decodeURIComponent(url.pathname);
+  const track = /^\/api\/tracks\/(board|welcome)$/.exec(path)?.[1];
+  if (track && !Object.hasOwn(trackSlots, track)) return json(response, { error: 'Oda sesi bulunamadı.' }, 404);
   if (request.method === 'GET') {
+    if (track) return streamTrack(request, response, trackFile(track));
     if (path === '/api/state') return json(response, {
       run: workshop.run ?? null, profile: profile(), project: process.env.ATOLYE_PROJECT || '', notes, ceremonies,
     });
@@ -113,6 +175,7 @@ async function route(request, response) {
   if (request.method !== 'POST' || request.headers.origin !== local) {
     return json(response, { error: 'Yerel arayüz isteği gerekli.' }, 403);
   }
+  if (track) return json(response, await saveTrack(request, track), 201);
   const data = await payload(request);
   switch (path) {
     case '/api/plan':
@@ -162,7 +225,7 @@ if (!existsSync(join(dist, 'index.html'))) {
 } else {
   var server = createServer((request, response) => {
     response.setHeader('x-content-type-options', 'nosniff');
-    response.setHeader('content-security-policy', "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" + frames);
+    response.setHeader('content-security-policy', "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" + mediaPolicy);
     route(request, response).catch((error) => json(response, { error: error.message }, 400));
   });
   server.on('error', (error) => { console.error(error.message); process.exitCode = 1; });
