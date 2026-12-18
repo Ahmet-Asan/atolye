@@ -209,3 +209,30 @@ dialog::backdrop { background: #080e0bd9; }
 @media (prefers-reduced-motion: reduce) {
   .world { transition: none; }
 }
+
+.project-field { display: flex; align-items: end; gap: 7px; }
+.project-field > label { min-width: 0; flex: 1; }
+.project-field > button { height: 39px; flex-shrink: 0; }
+.person { position: absolute; z-index: 1; width: clamp(18px, 3.6vw, 40px); aspect-ratio: .8;
+  padding: 0; border: 0; background: transparent; transform: translate(-50%, -100%); }
+.person:hover .person-body, .person:focus-visible .person-body { filter: drop-shadow(0 0 4px var(--accent)); }
+.person-shadow { position: absolute; inset: 81% 7% 2%; border-radius: 50%; background: #0008; filter: blur(2px); }
+.person-body { display: block; position: absolute; inset: 0; transform-origin: 50% 97%;
+  animation: person-idle 3.2s ease-in-out infinite; animation-delay: var(--beat); }
+.person-body i { position: absolute; display: block; }
+.person-head { inset: 3% 23% 54%; background: var(--skin); border: 1px solid #31241a; border-radius: 48% 45% 47% 42%; box-shadow: inset 1px 3px var(--hair); }
+.person-head::before { content: ""; position: absolute; left: 14%; top: 53%; width: 13%; height: 13%; border-radius: 50%; background: #271d19; box-shadow: .3em 0 #271d19; }
+.person-torso { inset: 40% 22% 22%; background: var(--coat); border: 1px solid #262018; border-radius: 33% 33% 18% 18%; }
+.person-arm { top: 47%; height: 27%; width: 17%; border-radius: 40%; background: var(--coat); border-bottom: 3px solid var(--skin); }
+.person-arm.left { left: 12%; transform: rotate(22deg); }.person-arm.right { right: 12%; transform: rotate(-22deg); }
+.person-leg { top: 70%; height: 26%; width: 22%; border-radius: 0 0 32% 32%; background: #2e3230; border-bottom: 3px solid #211b15; }
+.person-leg.left { left: 24%; }.person-leg.right { right: 23%; }
+.person.working .person-body { animation: person-work 1.8s ease-in-out infinite; animation-delay: var(--beat); }
+.person.working .person-arm.right { transform-origin: 50% 0; animation: person-arm .45s ease-in-out infinite alternate; }
+.station { z-index: 2; }
+@keyframes person-idle { 50% { transform: translateY(-1px) rotate(2deg); } }
+@keyframes person-work { 50% { transform: translate(14%, -8%) rotate(-6deg); } }
+@keyframes person-arm { to { transform: rotate(-65deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .person-body, .person.working .person-body, .person.working .person-arm.right { animation: none; }
+}

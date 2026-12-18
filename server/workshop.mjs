@@ -8,7 +8,7 @@ import { openProvider } from './providers.mjs';
 const exec = promisify(execFile);
 const options = { timeout: 120_000, maxBuffer: 8 * 1024 * 1024 };
 const git = async (cwd, args) => (await exec('git', [
-  '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', ...args,
+  '-c', 'core.hooksPath=' + (process.platform === 'win32' ? 'NUL' : '/dev/null'), '-c', 'core.fsmonitor=false', ...args,
 ], { cwd, ...options })).stdout;
 const clip = (value, limit) => String(value || '').slice(0, limit).trim();
 export const active = new Set(['planning', 'specialists', 'implementing', 'testing', 'reviewing']);
@@ -50,12 +50,16 @@ function parsePlan(answer) {
 
 async function flutter(cwd) {
   const command = process.env.ATOLYE_FLUTTER || 'flutter';
+  const windows = process.platform === 'win32';
+  if (windows && !/^[a-z0-9_.:\\ /-]+$/i.test(command)) throw new Error('Flutter komutunun Windows yolu geçersiz.');
   const steps = [];
   for (const args of [['pub', 'get', '--offline'], ['test', '--no-pub', '--reporter', 'expanded']]) {
     const started = Date.now();
     const step = { command: ['flutter', ...args].join(' '), exitCode: 0, output: '' };
     try {
-      const output = await exec(command, args, { cwd, ...options, env: { ...process.env, CI: 'true', FLUTTER_SUPPRESS_ANALYTICS: 'true' } });
+      const exe = windows ? (process.env.ComSpec || 'cmd.exe') : command;
+      const argv = windows ? ['/d', '/s', '/c', `""${command}" ${args.join(' ')}"`] : args;
+      const output = await exec(exe, argv, { cwd, ...options, windowsVerbatimArguments: windows, env: { ...process.env, CI: 'true', FLUTTER_SUPPRESS_ANALYTICS: 'true' } });
       step.output = clip(output.stdout + output.stderr, 75_000);
     } catch (error) {
       step.exitCode = typeof error.code === 'number' ? error.code : null;

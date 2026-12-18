@@ -52,7 +52,7 @@ function profile() {
   return {
     ...defaults, ...appearance,
     tracks: Object.fromEntries(Object.keys(trackSlots).map((id) => {
-      const file = trackFile(id);
+      const file = currentTrack(id);
       return [id, existsSync(file) ? statSync(file).mtimeMs : null];
     })),
     agents: baseline.map((agent) => ({ ...agent, ...defaults.agents[agent.id], ...appearance.agents?.[agent.id] })),
@@ -82,7 +82,7 @@ async function payload(request) {
 
 const types = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2',
+  '.mp3': 'audio/mpeg', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2',
 };
 
 function staticFile(response, path) {
@@ -94,6 +94,13 @@ function staticFile(response, path) {
 
 function trackFile(id) {
   return join(workshop.data, `track-${id}.mp3`);
+}
+
+function currentTrack(id) {
+  const local = trackFile(id);
+  const bundled = trackSlots[id].file;
+  if (existsSync(local) || !profilePath || !/^[a-z0-9-]+\.mp3$/.test(bundled || '')) return local;
+  return join(dirname(profilePath), 'assets', bundled);
 }
 
 function streamTrack(request, response, file) {
@@ -158,13 +165,13 @@ async function route(request, response) {
   const track = /^\/api\/tracks\/(board|welcome)$/.exec(path)?.[1];
   if (track && !Object.hasOwn(trackSlots, track)) return json(response, { error: 'Oda sesi bulunamadı.' }, 404);
   if (request.method === 'GET') {
-    if (track) return streamTrack(request, response, trackFile(track));
+    if (track) return streamTrack(request, response, currentTrack(track));
     if (path === '/api/state') return json(response, {
       run: workshop.run ?? null, profile: profile(), project: process.env.ATOLYE_PROJECT || '', notes, ceremonies,
     });
     if (path === '/api/providers') return json(response, await status(url.searchParams.has('refresh')));
     if (path.startsWith('/api/')) return json(response, { error: 'İşlem bulunamadı.' }, 404);
-    if (path.startsWith('/profile/') && profilePath && /^\/profile\/[a-z\d-]+\.(jpg|png|webp|svg)$/i.test(path)) {
+    if (path.startsWith('/profile/') && profilePath && /^\/profile\/[a-z\d-]+\.(jpg|png|webp|svg|mp3)$/i.test(path)) {
       return staticFile(response, join(dirname(profilePath), 'assets', basename(path)));
     }
     if (path === '/') return staticFile(response, join(dist, 'index.html'));
@@ -219,15 +226,28 @@ async function route(request, response) {
   }
 }
 
-if (!existsSync(join(dist, 'index.html'))) {
-  console.error('Atölye arayüzü için önce npm run build çalıştırın.');
-  process.exitCode = 1;
-} else {
-  var server = createServer((request, response) => {
-    response.setHeader('x-content-type-options', 'nosniff');
-    response.setHeader('content-security-policy', "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" + mediaPolicy);
-    route(request, response).catch((error) => json(response, { error: error.message }, 400));
+const server = createServer((request, response) => {
+  response.setHeader('x-content-type-options', 'nosniff');
+  response.setHeader('content-security-policy', "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" + mediaPolicy);
+  route(request, response).catch((error) => {
+    if (!response.headersSent) json(response, { error: error.message }, 400);
+    else response.destroy();
   });
-  server.on('error', (error) => { console.error(error.message); process.exitCode = 1; });
-  server.listen(port, host, () => console.log(`Atölye: http://${host}:${server.address().port}`));
-}
+});
+
+export const ready = new Promise((complete, fail) => {
+  if (!existsSync(join(dist, 'index.html'))) {
+    fail(new Error('Atölye arayüzü için önce npm run build çalıştırın.'));
+    return;
+  }
+  server.once('error', fail);
+  server.listen(port, host, () => {
+    const address = `http://${host}:${server.address().port}`;
+    console.log(`Atölye: ${address}`);
+    complete(address);
+  });
+});
+if (!process.versions.electron) ready.catch((error) => {
+  console.error(error.message);
+  process.exitCode = 1;
+});

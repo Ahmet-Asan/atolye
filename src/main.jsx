@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Music2, ArrowDownRight, ArrowRight, Check, ChevronDown, ClipboardList, Code2, FileText, FlaskConical, GitBranch, House, List, Maximize, MessageSquare, Minus, Play, Plus, Settings2, Users, X } from 'lucide-react';
+import { Music2, ArrowDownRight, ArrowRight, Check, ChevronDown, ClipboardList, Code2, FileText, FolderOpen, FlaskConical, GitBranch, House, List, Maximize, MessageSquare, Minus, Play, Plus, Settings2, Users, X } from 'lucide-react';
 import './workshop.css';
 
 const running = ['planning', 'specialists', 'implementing', 'testing', 'reviewing'];
@@ -16,6 +16,13 @@ const rooms = [
   { name: 'Geliştirme', x: 71, y: 41 },
   { name: 'Test ve kalite', x: 72, y: 79 },
 ];
+const characters = {
+  manager: ['#3b6c55', '#ae7556', '#30251e'],
+  developer: ['#c27651', '#d59b75', '#342623'],
+  reviewer: ['#5c8a9c', '#84583f', '#241e1d'],
+  specialist: ['#9277a9', '#ba8969', '#482f26'],
+};
+const activeRoles = { planning: 'manager', implementing: 'developer', testing: 'reviewer', reviewing: 'reviewer' };
 const sample = 'Sayaca bir sıfırlama düğmesi ekle ve düğmeye basıldığında sayacın sıfıra döndüğünü widget testiyle doğrula.';
 const clock = (time) => new Date(time).toLocaleTimeString('tr-TR');
 
@@ -37,6 +44,19 @@ function statusFor(agent, run) {
   return 'Hazır';
 }
 
+function Person({ agent, isWorking, index, onSelect }) {
+  const [coat, skin, hair] = characters[agent.id] || characters.specialist;
+  const [x, y] = ({ manager: [19, 35], developer: [66, 44], reviewer: [68, 86] })[agent.id]
+    || [15 + (index % 3) * 6, 79];
+  return <button type="button" className={`person ${isWorking ? 'working' : ''}`} title={agent.name}
+    aria-label={agent.name + ' kartını aç'} onClick={() => onSelect(agent.id)}
+    style={{ left: x + '%', top: y + '%', '--coat': coat, '--skin': skin, '--hair': hair, '--beat': index * -.55 + 's' }}>
+    <span className="person-shadow" />
+    <span className="person-body"><i className="person-leg left" /><i className="person-leg right" />
+      <i className="person-torso" /><i className="person-arm left" /><i className="person-arm right" /><i className="person-head" /></span>
+  </button>;
+}
+
 function Office({ profile, agents, run, selected, onSelect, onBoard, noteCount, onWelcome, latest, floor, onFloor, expanded, onExpand }) {
   const [zoom, setZoom] = useState(1);
   const map = useRef(null);
@@ -55,6 +75,8 @@ function Office({ profile, agents, run, selected, onSelect, onBoard, noteCount, 
         <img className="scene" src={room?.image || profile?.officeImage || '/atelier.webp'}
           alt={room?.alt || 'Yönetim odası, planlama bölümü, geliştirme masaları ve test laboratuvarı olan izometrik ofis'} draggable="false" />
         {floor === 'upper' && <>
+          {agents.map((agent, index) => <Person key={agent.id} agent={agent} index={index}
+            isWorking={agent.status === 'working' || activeRoles[run?.phase] === agent.id} onSelect={onSelect} />)}
           {rooms.map((room) => <div key={room.name} className="station" style={{ left: `${room.x}%`, top: `${room.y}%` }}>
             {agents.filter((agent) => agent.room === room.name).map((agent) =>
               <button className={`pin ${selected === agent.id ? 'selected' : ''}`} key={agent.id} style={{ '--role': agent.color }}
@@ -154,8 +176,10 @@ function Dialog({ title, icon: Icon, onClose, children }) {
   </dialog>;
 }
 
-function Track({ media, slot, version }) {
+function Track({ media, slot, version, announcement }) {
   const [uploadedVersion, setUploadedVersion] = useState(0);
+  const [announcing, setAnnouncing] = useState(Boolean(announcement));
+  const song = useRef(null);
   const loaded = Math.max(version || 0, uploadedVersion);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
@@ -183,10 +207,17 @@ function Track({ media, slot, version }) {
     }
   }
 
-  return <section className="track" aria-label="Oynatılan müzik">
+  function finishAnnouncement() {
+    setAnnouncing(false);
+    song.current?.play().catch(() => {});
+  }
+
+  return <section className="track"  aria-label="Oynatılan müzik">
     <div><Music2 size={17} /><strong>{media.title}</strong></div>
+    {announcing && <audio src={announcement} autoPlay controls aria-label="AM0, hoş geldin"
+      onEnded={finishAnnouncement} onError={finishAnnouncement} />}
     {loaded
-      ? <audio key={loaded} autoPlay controls src={`/api/tracks/${slot}?v=${loaded}`}
+      ? <audio key={loaded} ref={song} autoPlay={!announcing} controls src={`/api/tracks/${slot}?v=${loaded}`}
           aria-label={media.title} onError={() => setError('MP3 oynatılamadı. Başka bir dosya seçin.')} />
       : <p className="muted">Bu oda için bir MP3 dosyası seçin.</p>}
     {error && <p className="alert" role="alert">{error}</p>}
@@ -225,7 +256,7 @@ function Notes({ notes, action, profile, version }) {
 
 function Welcome({ ceremonies, profile, version }) {
   return <section className="welcome-list">
-    <Track media={profile.media} slot="welcome" version={version} />
+    <Track media={profile.media} slot="welcome" version={version} announcement={profile.announcement} />
     {ceremonies.length ? ceremonies.map((entry) => <article key={entry.id}>
       <Music2 size={18} />
       <div><h3>{entry.name} ekibe katıldı</h3>
@@ -329,6 +360,18 @@ function App() {
     }
   }
 
+  async function selectProject(sampleProject = false) {
+    setError('');
+    try {
+      const path = sampleProject ? await window.atolyeDesktop.createSample() : await window.atolyeDesktop.chooseProject();
+      if (!path) return;
+      setProject(path);
+      if (sampleProject) setTask(sample);
+    } catch (error) {
+      setError(error.message);
+    }
+  }
+
   async function refresh() {
     try { setProviders(await api('providers?refresh')); } catch (error) { setError(error.message); }
   }
@@ -345,7 +388,7 @@ function App() {
     </div>
     <main>
       <header className="page-heading">
-        <div><h1>Çalışma tezgâhı</h1><p>Planı incele, değişiklikleri takip et.</p></div>
+        <div><h1>Çalışma tezgâhı</h1><p>Depo seç, görevi yaz, planı onayla.</p></div>
         <span className="repo-tag" title={directory}><GitBranch size={17} /> {directory ? directory.split('/').filter(Boolean).at(-1) : 'Depo seçilmedi'}</span>
       </header>
       {error && !dialog && <p role="alert" className="alert">{error}</p>}
@@ -365,8 +408,12 @@ function App() {
             setTab('plan');
             action('plan', { cwd: directory, task, provider });
           }}>
-            <label>Depo<input placeholder="/home/kullanıcı/projeler/flutter-uygulaması" value={directory} onChange={(e) => setProject(e.target.value)} disabled={locked} required /></label>
-            <label>Ne yapılacak?<textarea value={(active || waiting) ? run.task : task} onChange={(e) => setTask(e.target.value)} disabled={locked} placeholder={state?.project ? sample : 'Flutter projesindeki değişikliği tarif edin.'} rows="4" required maxLength="8000" /></label>
+            <div className="project-field">
+              <label>1. Flutter deposu<input placeholder="Git deposunun tam yolu" value={directory} onChange={(e) => setProject(e.target.value)} disabled={locked} required /></label>
+              {window.atolyeDesktop && <button type="button" className="secondary" disabled={locked} onClick={() => selectProject()} aria-label="Flutter depo klasörünü seç"><FolderOpen size={17} /> Seç</button>}
+            </div>
+            {window.atolyeDesktop && !locked && !directory && <button type="button" className="text example" onClick={() => selectProject(true)}>Flutter örneğiyle dene</button>}
+            <label>2. Ne yapılacak?<textarea value={(active || waiting) ? run.task : task} onChange={(e) => setTask(e.target.value)} disabled={locked} placeholder={state?.project ? sample : 'Flutter projesindeki değişikliği tarif edin.'} rows="4" required maxLength="8000" /></label>
             {state?.project && !task && !locked && <button type="button" className="text example" onClick={() => setTask(sample)} disabled={locked}>Örnek görevi kullan</button>}
             <button className="primary" type="submit" disabled={locked || !task.trim() || !directory}><Play size={17} />{active ? phases[run.phase] : 'Plan oluştur'}</button>
           </form>

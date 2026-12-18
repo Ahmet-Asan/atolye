@@ -2,3 +2,4 @@ node_modules/
 dist/
 .atolye/
 *.local.json
+release/
