@@ -1,0 +1,11 @@
+{
+  "name": "Benim Atölyem",
+  "team": "Mobil ekip",
+  "accent": "#a3ebbb",
+  "agents": {
+    "manager": { "name": "Koordinatör" },
+    "developer": { "name": "Flutter Geliştirici" },
+    "reviewer": { "name": "Kalite Uzmanı" }
+  },
+  "members": []
+}

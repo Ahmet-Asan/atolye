@@ -1,0 +1,168 @@
+import { randomUUID } from 'node:crypto';
+import { createReadStream, existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { basename, dirname, extname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { baseline, Workshop } from './workshop.mjs';
+import { login, providerStatus } from './providers.mjs';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const dist = join(root, 'dist');
+const profilePath = process.env.ATOLYE_PROFILE ? resolve(process.env.ATOLYE_PROFILE) : null;
+const preset = profilePath ? JSON.parse(readFileSync(profilePath, 'utf8')) : {};
+const workshop = new Workshop(
+  process.env.ATOLYE_DATA || join(process.cwd(), '.atolye', basename(profilePath || 'public', '.json')),
+  (agent, run) => {
+    if (!preset.welcome) return;
+    ceremonies = [{ id: agent.id, name: agent.name, task: agent.task, project: run.projectName, date: new Date().toISOString() }, ...ceremonies];
+    persist(ceremonyFile, ceremonies);
+  },
+);
+const appearanceFile = join(workshop.data, 'appearance.json');
+const boardFile = join(workshop.data, 'notes.json');
+const ceremonyFile = join(workshop.data, 'welcomes.json');
+const load = (file, fallback) => existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : fallback;
+const defaults = { name: 'Atölye', team: '', accent: '#a3ebbb', agents: {}, members: [], ...preset };
+let appearance = load(appearanceFile, {});
+let notes = preset.board ? load(boardFile, []) : [];
+let ceremonies = preset.welcome ? load(ceremonyFile, []) : [];
+const port = Number(process.env.ATOLYE_PORT ?? 4174);
+const host = '127.0.0.1';
+
+function persist(file, data) {
+  const temporary = file + '.tmp';
+  writeFileSync(temporary, JSON.stringify(data, null, 2), { mode: 0o600 });
+  renameSync(temporary, file);
+}
+
+let statusCache;
+let statusAt = 0;
+async function status(refresh) {
+  if (refresh || !statusCache || Date.now() - statusAt > 30_000) {
+    statusCache = providerStatus();
+    statusAt = Date.now();
+  }
+  return statusCache;
+}
+
+function profile() {
+  return {
+    ...defaults, ...appearance,
+    agents: baseline.map((agent) => ({ ...agent, ...defaults.agents[agent.id], ...appearance.agents?.[agent.id] })),
+  };
+}
+
+function text(value, max) {
+  return typeof value === 'string' ? value.trim().slice(0, max) : '';
+}
+
+function json(response, value, code = 200) {
+  response.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  response.end(JSON.stringify(value));
+}
+
+async function payload(request) {
+  if (!request.headers['content-type']?.startsWith('application/json')) throw new Error('JSON istek gövdesi gerekli.');
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > 65_536) throw new Error('İstek çok büyük.');
+    chunks.push(chunk);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+}
+
+const types = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2',
+};
+
+function staticFile(response, path) {
+  const mime = types[extname(path)];
+  if (!mime || !existsSync(path) || !statSync(path).isFile()) return json(response, { error: 'Dosya bulunamadı.' }, 404);
+  response.writeHead(200, { 'content-type': mime });
+  createReadStream(path).pipe(response);
+}
+
+async function route(request, response) {
+  const address = `${host}:${server.address().port}`;
+  const local = `http://${address}`;
+  if (request.headers.host !== address || request.headers['sec-fetch-site'] === 'cross-site' ||
+      (request.headers.origin && request.headers.origin !== local)) {
+    return json(response, { error: 'Bu hizmet yerel Atölye arayüzüne açıktır.' }, 403);
+  }
+  const url = new URL(request.url, local);
+  const path = decodeURIComponent(url.pathname);
+  if (request.method === 'GET') {
+    if (path === '/api/state') return json(response, {
+      run: workshop.run ?? null, profile: profile(), project: process.env.ATOLYE_PROJECT || '', notes, ceremonies,
+    });
+    if (path === '/api/providers') return json(response, await status(url.searchParams.has('refresh')));
+    if (path.startsWith('/api/')) return json(response, { error: 'İşlem bulunamadı.' }, 404);
+    if (path.startsWith('/profile/') && profilePath && /^\/profile\/[a-z\d-]+\.(jpg|png|webp|svg)$/i.test(path)) {
+      return staticFile(response, join(dirname(profilePath), 'assets', basename(path)));
+    }
+    if (path === '/') return staticFile(response, join(dist, 'index.html'));
+    if (/^\/(?:assets\/)?[a-z\d_.-]+\.(?:js|css|webp|png|svg|woff2)$/i.test(path)) return staticFile(response, join(dist, path));
+    return json(response, { error: 'Sayfa bulunamadı.' }, 404);
+  }
+
+  if (request.method !== 'POST' || request.headers.origin !== local) {
+    return json(response, { error: 'Yerel arayüz isteği gerekli.' }, 403);
+  }
+  const data = await payload(request);
+  switch (path) {
+    case '/api/plan':
+      return json(response, await workshop.start(data), 202);
+    case '/api/approve':
+      workshop.approve(data.id);
+      return json(response, { ok: true }, 202);
+    case '/api/cancel':
+      workshop.cancel(data.id);
+      return json(response, { ok: true });
+    case '/api/login':
+      await login(data.provider);
+      return json(response, { ok: true });
+    case '/api/appearance': {
+      const name = text(data.name, 50);
+      const accent = text(data.accent, 7);
+      if (!name || !/^#[0-9a-f]{6}$/i.test(accent)) throw new Error('Geçerli bir atölye adı ve renk girin.');
+      const agents = Object.fromEntries(baseline.map(({ id, name }) => [id, { name: text(data.agents?.[id], 38) || name }]));
+      appearance = { name, accent, agents };
+      persist(appearanceFile, appearance);
+      return json(response, profile());
+    }
+    case '/api/notes': {
+      if (!preset.board) return json(response, { error: 'Not alanı bulunamadı.' }, 404);
+      const note = text(data.note, 2000);
+      if (!note || !['Sorun', 'Fikir', 'İç dökme'].includes(data.kind)) throw new Error('Bir not türü seçin ve notunuzu yazın.');
+      notes = [{ id: randomUUID(), note, kind: data.kind, author: text(data.author, 45) || 'İsimsiz', date: new Date().toISOString(), resolved: false }, ...notes];
+      persist(boardFile, notes);
+      return json(response, notes, 201);
+    }
+    case '/api/notes/resolution': {
+      if (!preset.board) return json(response, { error: 'Not alanı bulunamadı.' }, 404);
+      const note = notes.find((entry) => entry.id === data.id);
+      if (!note) throw new Error('Not bulunamadı.');
+      note.resolved = data.resolved === true;
+      persist(boardFile, notes);
+      return json(response, notes);
+    }
+    default:
+      return json(response, { error: 'İşlem bulunamadı.' }, 404);
+  }
+}
+
+if (!existsSync(join(dist, 'index.html'))) {
+  console.error('Atölye arayüzü için önce npm run build çalıştırın.');
+  process.exitCode = 1;
+} else {
+  var server = createServer((request, response) => {
+    response.setHeader('x-content-type-options', 'nosniff');
+    response.setHeader('content-security-policy', "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    route(request, response).catch((error) => json(response, { error: error.message }, 400));
+  });
+  server.on('error', (error) => { console.error(error.message); process.exitCode = 1; });
+  server.listen(port, host, () => console.log(`Atölye: http://${host}:${server.address().port}`));
+}

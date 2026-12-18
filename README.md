@@ -1,0 +1,48 @@
+# Atölye
+
+Linux’ta yerel bir Flutter reposu üzerinde çalışan Türkçe, özelleştirilebilir yapay zekâ atölyesi. Bir görev verin, planı inceleyip onaylayın ve aynı ekranda Git diff’ini, Flutter test çıktısını ve inceleyicinin raporunu görün.
+
+## Başlangıç
+
+Node.js 22+, Git, Flutter ve seçtiğiniz sağlayıcının resmî CLI’ı gerekir. Flutter’ın ilk kurulumunu ve araç indirmelerini tamamlayın.
+
+```bash
+npm ci
+npm run build
+npm run demo
+```
+
+Tarayıcıda [yerel Atölye’yi](http://127.0.0.1:4174/) açın. **Örnek görevi kullan** ile sayaç reposuna sıfırlama düğmesi ekleyen görevi yükleyin. Kendi Flutter Git reponuz için `npm start` çalıştırıp Git kökünün tam yolunu girin. Atölye `HEAD` üzerinden izole bir çalışma kopyası açar. Depoda kaydedilmemiş değişiklikler görev kapsamına girmez.
+
+### Sağlayıcılar
+
+Sağlayıcıyı üst çubuktan seçin. Her görev seçilen sağlayıcıyla başlar ve biter.
+
+| Sağlayıcı | Bağlanma |
+| --- | --- |
+| Codex | Resmî CLI’ı kurun. **ChatGPT ile giriş** düğmesi yerel terminalde `codex login` açar. Atölye, Codex App Server ile çalışır. |
+| Antigravity | Google’ın `agy` CLI’ını kurun. **Google ile giriş** düğmesi `agy acp --login` açar. Agent çalıştırmaları `agy -p` ve CLI’ın yerel oturumu üzerinden yürür. |
+| Claude Code | Claude Console’dan API anahtarı alın. Atölye’yi `ANTHROPIC_API_KEY` ortam değişkeninin bulunduğu terminalden başlatın. |
+
+Atölye hesap parolasını, OAuth belirtecini veya API anahtarını kendi veri dosyalarına kaydetmez. `ATOLYE_CODEX`, `ATOLYE_AGY`, `ATOLYE_CLAUDE` ve `ATOLYE_FLUTTER` CLI yolunu geçersiz kılabilir.
+
+### Görevlerin işleyişi
+
+- Yönetici, geliştirici ve inceleyici ayrı oturumlardır. Yönetici gerek görürse iş başına üçe kadar salt okunur uzman oluşturup görevi kendi atar.
+- Plan onayı kod yazımını ve test çalıştırmayı başlatır. Uzman görüşleri geliştiriciye iletilir.
+- Atölye, bağlı çalışma kopyasında `flutter pub get --offline` ve ardından `flutter test --no-pub --reporter expanded` yürütür. Bağımlılıklar eksikse kendi reponuzda önce `flutter pub get` çalıştırın. Testler yerel program çalıştırır. Güvendiğiniz repolarla kullanın.
+- Diff, test çıkış kodları, ham test çıktısı ve inceleme uygulamada görünür. Görev sonucu, ilk repo üzerine kendiliğinden birleştirilmez veya gönderilmez.
+
+### Özelleştirme
+
+**Görünüm** panelinden atölye adını, vurgu rengini ve üç ana rolün görünen adını düzenleyin. Hazır bir profil dağıtmak için `profile.example.json` dosyasını kopyalayıp `ATOLYE_PROFILE=/tam/yol/profile.json npm start` komutuyla açın. Profil dosyası ekip adını, logo, ekip profilleri ve ajan avatarlarını destekler. Yerel görselleri profil dosyasının yanındaki `assets/` dizinine koyup adreslerini `/profile/dosya.png` biçiminde verin.
+
+Çalışma kopyaları, son görev ve görünüm ayarları `.atolye/` altında saklanır. `ATOLYE_DATA` ile ayrı veri dizini kullanabilirsiniz. Hizmet yalnızca `127.0.0.1` üzerinde açılır. Varsayılan port `4174`, geçersiz kılmak için `ATOLYE_PORT`.
+
+## English quick start
+
+Atölye is a local, Turkish-language workshop for Flutter repositories. It uses three agent roles, can add read-only specialists automatically, and displays a real Git diff, Flutter test output, and reviewer feedback after explicit plan approval. Run `npm ci`, `npm run build`, and `npm run demo`. For your own repository, use `npm start`. See the provider table for the supported local authentication flows. The wall and custom appearance are local to your instance.
+
+## Lisans
+
+MIT. Ofis illüstrasyonu Atölye için ImageGen ile oluşturuldu.

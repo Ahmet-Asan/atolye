@@ -1,0 +1,343 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { Music2, ArrowDownRight, ArrowRight, Check, ChevronDown, ClipboardList, Code2, FileText, FlaskConical, GitBranch, House, List, Maximize, MessageSquare, Minus, Play, Plus, Settings2, Users, X } from 'lucide-react';
+import './workshop.css';
+
+const running = ['planning', 'specialists', 'implementing', 'testing', 'reviewing'];
+const phases = {
+  planning: 'Plan hazırlanıyor', approval: 'Plan onaya hazır', specialists: 'Uzman görüşleri alınıyor',
+  implementing: 'Uygulanıyor', testing: 'Test ediliyor', reviewing: 'İnceleniyor',
+  done: 'Rapor hazır', failed: 'Görev yarıda kaldı', cancelled: 'Plan iptal edildi',
+};
+const panels = [['plan', 'Plan', FileText], ['diff', 'Diff', Code2], ['test', 'Test', FlaskConical], ['review', 'İnceleme', MessageSquare]];
+const rooms = [
+  { name: 'Yönetim', x: 20, y: 29 },
+  { name: 'Planlama', x: 22, y: 67 },
+  { name: 'Geliştirme', x: 71, y: 41 },
+  { name: 'Test ve kalite', x: 72, y: 79 },
+];
+const sample = 'Sayaca bir sıfırlama düğmesi ekle ve düğmeye basıldığında sayacın sıfıra döndüğünü widget testiyle doğrula.';
+const clock = (time) => new Date(time).toLocaleTimeString('tr-TR');
+
+async function api(path, data) {
+  const response = await fetch('/api/' + path, data === undefined ? {} : {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+  });
+  const value = await response.json();
+  if (!response.ok) throw new Error(value.error);
+  return value;
+}
+
+function statusFor(agent, run) {
+  if (agent.status) return { queued: 'Sırada', working: 'Çalışıyor', done: 'Tamamladı', failed: 'Yarıda' }[agent.status];
+  if (agent.id === 'manager' && run?.phase === 'planning') return 'Planlıyor';
+  if (agent.id === 'manager' && run?.phase === 'approval') return 'Onay bekliyor';
+  if (agent.id === 'developer' && run?.phase === 'implementing') return 'Kod yazıyor';
+  if (agent.id === 'reviewer' && ['reviewing', 'testing'].includes(run?.phase)) return 'Doğruluyor';
+  return 'Hazır';
+}
+
+function Office({ profile, agents, run, selected, onSelect, onBoard, noteCount, onWelcome, latest }) {
+  const [zoom, setZoom] = useState(1);
+  const [floor, setFloor] = useState('upper');
+  const map = useRef(null);
+  const chosen = agents.find(({ id }) => id === selected);
+  const reset = () => { setZoom(1); map.current.scrollTo(0, 0); };
+  const switchFloor = (target) => {
+    reset();
+    onSelect(null);
+    setFloor(target);
+  };
+  return <section className="office" aria-label="Atölye haritası">
+    <div className="map" ref={map}>
+      <div className="world" style={{ width: `${zoom * 100}%` }}>
+        <img className="scene" src={floor === 'lower' ? profile.lowerFloor.image : (profile?.officeImage || '/atelier.webp')}
+          alt={floor === 'lower' ? profile.lowerFloor.alt : 'Yönetim odası, planlama bölümü, geliştirme masaları ve test laboratuvarı olan izometrik ofis'} draggable="false" />
+        {floor === 'upper' && <>
+          {rooms.map((room) => <div key={room.name} className="station" style={{ left: `${room.x}%`, top: `${room.y}%` }}>
+            {agents.filter((agent) => agent.room === room.name).map((agent) =>
+              <button className={`pin ${selected === agent.id ? 'selected' : ''}`} key={agent.id} style={{ '--role': agent.color }}
+                onClick={() => onSelect(agent.id)} aria-pressed={selected === agent.id}>
+                {agent.avatar ? <img src={agent.avatar} alt="" /> : <i />}
+                {agent.name}
+              </button>)}
+            <span className="room-name">{room.name}</span>
+          </div>)}
+          {profile?.board && <div className="station note-station" style={{ left: `${profile.board.x}%`, top: `${profile.board.y}%` }}>
+            <button className="note-wall" onClick={onBoard} aria-label={profile.board.title}>
+              <span>{profile.board.title}</span>{noteCount > 0 && <b aria-label={noteCount + ' açık not'}>{noteCount}</b>}
+            </button>
+          </div>}
+        </>}
+        {floor === 'lower' && profile.welcome && <div className="station stage" style={{ left: `${profile.welcome.x}%`, top: `${profile.welcome.y}%` }}>
+          <button className="pin stage-pin" onClick={onWelcome}><Music2 size={15} /> {profile.welcome.title}</button>
+          {latest && <span className="stage-spotlight"><i />{latest.name} ekibe katıldı</span>}
+        </div>}
+      </div>
+    </div>
+    {profile?.lowerFloor && <div className="floor-controls" aria-label="Ofis katları">
+      <button type="button" aria-pressed={floor === 'upper'} onClick={() => switchFloor('upper')}>Üst kat</button>
+      <button type="button" aria-pressed={floor === 'lower'} onClick={() => switchFloor('lower')}>{profile.lowerFloor.name}</button>
+    </div>}
+    <div className="map-controls">
+      <button title="Yakınlaştır" aria-label="Yakınlaştır" onClick={() => setZoom((z) => Math.min(z + 0.25, 2.25))}><Plus size={16} /></button>
+      <button title="Uzaklaştır" aria-label="Uzaklaştır" onClick={() => setZoom((z) => Math.max(z - 0.25, 1))}><Minus size={16} /></button>
+      <button title="Tüm ofisi göster" aria-label="Tüm ofisi göster" onClick={reset}><Maximize size={15} /></button>
+    </div>
+    {chosen && <div className="agent-detail" style={{ '--role': chosen.color }}>
+      <button className="icon close" aria-label="Ajan kartını kapat" onClick={() => onSelect(null)}><X size={17} /></button>
+      <div className="agent-name">{chosen.avatar && <img src={chosen.avatar} alt="" />}<strong>{chosen.name}</strong></div>
+      <p><i />{statusFor(chosen, run)} <span>· {chosen.room}</span></p>
+      {chosen.task && <small>{chosen.task}</small>}
+      {chosen.report && <details><summary>Uzman görüşü</summary><pre>{chosen.report}</pre></details>}
+    </div>}
+  </section>;
+}
+
+function Progress({ phase }) {
+  const index = [[], ['planning'], ['approval'], ['specialists', 'implementing'], ['testing', 'reviewing']].findIndex((group) => group.includes(phase));
+  return <ol className="progress" aria-label="Görev aşamaları">
+    {['Plan', 'Onay', 'Uygulama', 'Test ve inceleme'].map((label, i) => <li key={label}
+      className={phase === 'done' || index > i + 1 ? 'complete' : index === i + 1 ? 'current' : ''}>
+      <i>{(phase === 'done' || index > i + 1) && <Check size={13} strokeWidth={3} />}</i>{label}
+    </li>)}
+  </ol>;
+}
+
+function Timeline({ events, names }) {
+  return <section className="timeline panel">
+    <h2><List size={18} /> İş günlüğü</h2>
+    {events.length ? <ol>{[...events].reverse().map((event, i) => <li key={i}>
+      <time>{clock(event.time)}</time><b>{names[event.agent] || 'Sistem'}</b><ArrowDownRight size={13} /><span>{event.message}</span>
+    </li>)}</ol> : <p>Görev başladığında ekip hareketleri burada görünür.</p>}
+  </section>;
+}
+
+function Result({ tab, run, action }) {
+  if (!run) return <p className="empty">Plan ve çalışma sonuçları burada görünecek.</p>;
+  if (tab === 'plan') return <div className="result">
+    <div className={`status ${run.phase === 'failed' ? 'danger' : ''}`}><b>{phases[run.phase]}</b>{run.error && <p>{run.error}</p>}</div>
+    {run.plan && <ol className="steps">{run.plan.map((step, index) => <li key={index}>{step}</li>)}</ol>}
+    {run.phase === 'approval' && <>
+      <p className="muted">Onaydan sonra kod ve Flutter testleri ayrı Git çalışma kopyasında çalıştırılır.</p>
+      <button className="primary" onClick={() => action('approve', { id: run.id })}><Check size={18} /> Planı onayla</button>
+      <button className="text" onClick={() => action('cancel', { id: run.id })}>Planı iptal et</button>
+    </>}
+  </div>;
+  if (tab === 'diff') return run.diff ? <div className="result">
+    <p className="muted mono">{run.stat}</p>
+    <pre className="diff">{run.diff.split('\n').map((line, i) => <span key={i} className={line.startsWith('+') ? 'add' : line.startsWith('-') ? 'delete' : ''}>{line}{'\n'}</span>)}</pre>
+    <details><summary>Git çalışma kopyası</summary><code>{run.worktree}</code></details>
+  </div> : <p className="empty">{run.phase === 'done' ? 'Git dosya değişikliği bulunamadı.' : 'Diff uygulamadan sonra görünür.'}</p>;
+  if (tab === 'test') return run.test ? <div className="result">
+    <div className={`status ${run.test.passed ? '' : 'danger'}`}><b>{run.test.passed ? 'Testler geçti' : 'Testler geçmedi'}</b></div>
+    {run.test.steps.map((step) => <details key={step.command} open><summary>{step.command} · {step.exitCode ?? 'kesildi'}</summary><pre>{step.output}</pre></details>)}
+  </div> : <p className="empty">Flutter testleri tamamlandığında sonuç burada görünür.</p>;
+  return run.review ? <div className="result">
+    <pre className="prose">{run.review}</pre>
+    {run.implementation && <details><summary>Geliştirici özeti</summary><pre className="prose">{run.implementation}</pre></details>}
+  </div> : <p className="empty">İnceleyici raporu uygulama ve testlerden sonra görünür.</p>;
+}
+
+function Dialog({ title, icon: Icon, onClose, children }) {
+  const element = useRef(null);
+  useEffect(() => { element.current.showModal(); }, []);
+  return <dialog ref={element} onCancel={onClose} onClick={(event) => { if (event.target === element.current) onClose(); }}>
+    <div className="dialog-inner">
+      <header><h2><Icon size={20} /> {title}</h2><button className="icon" aria-label="Kapat" onClick={onClose}><X size={19} /></button></header>
+      {children}
+    </div>
+  </dialog>;
+}
+
+function Notes({ notes, action, profile }) {
+  const [kind, setKind] = useState('Sorun');
+  const [note, setNote] = useState('');
+  const [author, setAuthor] = useState('');
+  return <div className="wall">
+    <form onSubmit={async (event) => {
+      event.preventDefault();
+      if (await action('notes', { kind, author, note })) setNote('');
+    }}>
+      <div className="form-row">
+        <label>Tür<select value={kind} onChange={(e) => setKind(e.target.value)}><option>Sorun</option><option>Fikir</option><option>İç dökme</option></select></label>
+        <label>İsim <small>(isteğe bağlı)</small><input value={author} onChange={(e) => setAuthor(e.target.value)} maxLength="45" /></label>
+      </div>
+      <label>{profile.prompt || 'Notunuz'}<textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength="2000" required rows="3" /></label>
+      <button className="primary" type="submit"><Plus size={17} /> Not bırak</button>
+    </form>
+    {notes.length ? notes.map((entry) => <article className={entry.resolved ? 'resolved' : ''} key={entry.id}>
+      <div><b>{entry.kind}</b><span>{entry.author} · {new Date(entry.date).toLocaleDateString('tr-TR')}</span></div>
+      <p>{entry.note}</p>
+      <button className="text" onClick={() => action('notes/resolution', { id: entry.id, resolved: !entry.resolved })}>
+        {entry.resolved ? 'Yeniden aç' : 'Çözüldü olarak işaretle'}
+      </button>
+    </article>) : <p className="muted">{profile.empty || 'Henüz not yok.'}</p>}
+  </div>;
+}
+
+function Welcome({ ceremonies, profile }) {
+  return <section className="welcome-list">
+    {ceremonies.length ? ceremonies.map((entry) => <article key={entry.id}>
+      <Music2 size={18} />
+      <div><h3>{entry.name} ekibe katıldı</h3>
+        <time>{new Date(entry.date).toLocaleString('tr-TR')} · {entry.project}</time>
+        <p>{entry.task}</p>
+      </div>
+    </article>) : <p className="muted">{profile.empty || 'Henüz bir katılım kaydı yok.'}</p>}
+  </section>;
+}
+
+function Settings({ profile, action, members }) {
+  return <>
+    <form onSubmit={(event) => {
+      event.preventDefault();
+      const values = Object.fromEntries(new FormData(event.currentTarget));
+      action('appearance', { name: values.name, accent: values.accent, agents: values });
+    }}>
+      <div className="form-row"><label>Atölye adı<input name="name" defaultValue={profile.name} maxLength="50" required /></label>
+      <label>Vurgu rengi<input type="color" name="accent" defaultValue={profile.accent} /></label></div>
+      {profile.agents.map((agent) => <label key={agent.id}>{agent.room}<input name={agent.id} defaultValue={agent.name} maxLength="38" required /></label>)}
+      <button type="submit" className="primary"><Check size={17} /> Görünümü kaydet</button>
+    </form>
+    {members?.length > 0 && <section className="members"><h3><Users size={18} /> Ekip</h3>{members.map((member) => <a key={member.name} href={member.url} target="_blank" rel="noreferrer">
+      <img src={member.avatar} alt="" /><span><b>{member.name}</b><small>{member.role}</small></span><ArrowRight size={15} />
+    </a>)}</section>}
+  </>;
+}
+
+function App() {
+  const [state, setState] = useState(null);
+  const [providers, setProviders] = useState({});
+  const [provider, setProvider] = useState('codex');
+  const [project, setProject] = useState(null);
+  const [task, setTask] = useState('');
+  const [tab, setTab] = useState('plan');
+  const [selected, setSelected] = useState(null);
+  const [dialog, setDialog] = useState(null);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    let timer;
+    async function poll() {
+      try {
+        const result = await api('state');
+        if (live) setState(result);
+      } catch (error) {
+        if (live) setError(error.message);
+      }
+      if (live) timer = setTimeout(poll, 1300);
+    }
+    poll();
+    api('providers').then((value) => { if (live) setProviders(value); }).catch((error) => { if (live) setError(error.message); });
+    return () => { live = false; clearTimeout(timer); };
+  }, []);
+
+  const run = state?.run;
+  const profile = state?.profile;
+  const active = running.includes(run?.phase);
+  const waiting = run?.phase === 'approval';
+  const locked = busy || active || waiting;
+  const directory = project ?? state?.project ?? '';
+  const agents = [...(profile?.agents || []), ...(run?.agents || [])];
+  const names = Object.fromEntries(agents.map(({ id, name }) => [id, name]));
+  const info = providers[provider];
+
+  useEffect(() => {
+    if (!profile) return;
+    document.title = profile.name;
+    document.documentElement.style.setProperty('--accent', profile.accent);
+  }, [profile?.name, profile?.accent]);
+
+  async function action(path, data) {
+    setError('');
+    setNotice('');
+    setBusy(true);
+    try {
+      await api(path, data);
+      setState(await api('state'));
+      if (path === 'login') setNotice(provider === 'claude'
+        ? 'Claude Console açıldı. API anahtarını ortam değişkeniyle verip Atölye’yi yeniden başlatın.'
+        : 'Oturum açma komutu terminalde açıldı. Bitince bağlantıyı yenileyin.');
+      return true;
+    } catch (error) {
+      setError(error.message);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function refresh() {
+    try { setProviders(await api('providers?refresh')); } catch (error) { setError(error.message); }
+  }
+
+  return <>
+    <div className="topbar">
+      <div className="brand">{profile?.logo ? <img src={profile.logo} alt="" /> : <House size={25} />}<strong>{profile?.name || 'Atölye'}</strong>
+        {profile?.team && <span>{profile.team}</span>}</div>
+      <nav>
+        <button onClick={() => setDialog('provider')}><i className={info?.ready ? 'online' : ''} /> {info?.label || 'Codex'} <span className="connection">{info?.ready ? 'bağlı' : 'bağlantısı'}</span><ChevronDown size={14} /></button>
+        {profile?.board && <button aria-label={profile.board.title} onClick={() => setDialog('board')}><MessageSquare size={16} /><span>{profile.board.title}</span></button>}
+        <button onClick={() => setDialog('appearance')}><Settings2 size={17} /><span>Görünüm</span></button>
+      </nav>
+    </div>
+    <main>
+      <header className="page-heading">
+        <div><h1>Çalışma tezgâhı</h1><p>Planı incele, değişiklikleri takip et.</p></div>
+        <span className="repo-tag" title={directory}><GitBranch size={17} /> {directory ? directory.split('/').filter(Boolean).at(-1) : 'Depo seçilmedi'}</span>
+      </header>
+      {error && !dialog && <p role="alert" className="alert">{error}</p>}
+      <div className="workspace">
+        <div className="workspace-left">
+          <Office profile={profile} agents={agents} run={run} selected={selected} onSelect={setSelected}
+            onBoard={() => setDialog('board')} noteCount={state?.notes.filter((note) => !note.resolved).length || 0}
+            onWelcome={() => setDialog('welcome')} latest={state?.ceremonies[0]} />
+          <Progress phase={run?.phase} />
+          <Timeline events={run?.events || []} names={names} />
+        </div>
+        <section className="task panel">
+          <h2><ClipboardList size={21} /> Görev</h2>
+          <form onSubmit={(event) => {
+            event.preventDefault();
+            setTab('plan');
+            action('plan', { cwd: directory, task, provider });
+          }}>
+            <label>Depo<input placeholder="/home/kullanıcı/projeler/flutter-uygulaması" value={directory} onChange={(e) => setProject(e.target.value)} disabled={locked} required /></label>
+            <label>Ne yapılacak?<textarea value={(active || waiting) ? run.task : task} onChange={(e) => setTask(e.target.value)} disabled={locked} placeholder={state?.project ? sample : 'Flutter projesindeki değişikliği tarif edin.'} rows="4" required maxLength="8000" /></label>
+            {state?.project && !task && !locked && <button type="button" className="text example" onClick={() => setTask(sample)} disabled={locked}>Örnek görevi kullan</button>}
+            <button className="primary" type="submit" disabled={locked || !task.trim() || !directory}><Play size={17} />{active ? phases[run.phase] : 'Plan oluştur'}</button>
+          </form>
+          <div className="tabs" aria-label="Görev sonuçları">
+            {panels.map(([id, label, Icon]) => <button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}><Icon size={16} /> {label}</button>)}
+          </div>
+          <Result tab={tab} run={run} action={action} />
+        </section>
+      </div>
+    </main>
+    {dialog && <Dialog title={{ board: profile?.board?.title, welcome: profile?.welcome?.title, appearance: 'Görünüm', provider: 'Sağlayıcı bağlantısı' }[dialog]}
+      icon={{ board: MessageSquare, welcome: Music2, appearance: Settings2, provider: Code2 }[dialog]} onClose={() => { setDialog(null); setError(''); setNotice(''); }}>
+      {error && <p className="alert" role="alert">{error}</p>}
+      {notice && <p className="notice" role="status">{notice}</p>}
+      {dialog === 'board' && <Notes notes={state?.notes || []} action={action} profile={profile.board} />}
+      {dialog === 'welcome' && <Welcome ceremonies={state?.ceremonies || []} profile={profile.welcome} />}
+      {dialog === 'appearance' && profile && <Settings profile={profile} action={action} members={profile.members} />}
+      {dialog === 'provider' && <>
+        {Object.entries(providers).map(([id, option]) => <label className="provider" key={id}>
+          <input type="radio" checked={provider === id} onChange={() => { setProvider(id); setNotice(''); }} disabled={locked} name="provider" />
+          <span><b>{option.label}</b><small>{option.hint}</small></span>
+          <span className="provider-state">{!option.installed ? 'CLI bulunamadı' : option.ready ? 'Bağlı' : option.ready === null ? 'Oturum görevde doğrulanır' : 'Bağlantı gerekli'}</span>
+        </label>)}
+        <div className="form-row buttons">
+          <button className="primary" disabled={busy || !info?.installed && provider !== 'claude'} onClick={() => action('login', { provider })}>{info?.login || 'Giriş'}</button>
+          <button className="secondary" onClick={refresh}>Bağlantıyı yenile</button>
+        </div>
+      </>}
+    </Dialog>}
+  </>;
+}
+
+createRoot(document.getElementById('root')).render(<App />);
