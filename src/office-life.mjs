@@ -20,7 +20,7 @@ const deskExits = {
 const defaultSeats = { manager: [25, 37], developer: [61, 51], reviewer: [65, 87] };
 const destinations = ['management', 'planAisle', 'devEnd', 'labAisle', 'stairs'];
 const roomPaths = {
-  board: { door: [84, 72], approach: [68, 65], destinations: [[45, 48], [51, 49], [57, 50]] },
+  board: { door: [84, 72], approach: [68, 65], destinations: [[45, 54], [51, 55], [57, 56]] },
   lower: { door: [88, 50], approach: [81, 62], destinations: [[52, 69], [60, 70], [68, 71]] },
 };
 const choices = (list, random) => list[Math.min(list.length - 1, Math.floor(random() * list.length))];
