@@ -220,6 +220,7 @@ dialog::backdrop { background: #080e0bd9; }
 .person-body { display: block; position: absolute; inset: 0; transform-origin: 50% 97%;
   animation: person-idle 3.2s ease-in-out infinite; animation-delay: var(--beat); }
 .person-body i { position: absolute; display: block; }
+.person-sprite { width: 100%; height: 100%; object-fit: contain; display: block; }
 .person-portrait {
   position: absolute; left: 20%; top: 1%; width: 60%; aspect-ratio: 1;
   object-fit: cover; object-position: center; border: 1.5px solid #34241a;

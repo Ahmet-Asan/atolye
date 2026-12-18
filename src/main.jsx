@@ -53,9 +53,12 @@ function Person({ agent, isWorking, index, onSelect }) {
     aria-label={agent.name + ' kartını aç'} onClick={() => onSelect(agent.id)}
     style={{ left: x + '%', top: y + '%', '--coat': coat, '--skin': skin, '--hair': hair, '--beat': index * -.55 + 's' }}>
     <span className="person-shadow" />
-    <span className="person-body" aria-hidden="true"><i className="person-leg left" /><i className="person-leg right" />
-      <i className="person-torso" /><i className="person-arm left" /><i className="person-arm right" />
-      {agent.avatar ? <img className="person-portrait" src={agent.avatar} alt="" draggable="false" /> : <i className="person-head" />}
+    <span className="person-body" aria-hidden="true">
+      {agent.sprite ? <img className="person-sprite" src={agent.sprite} alt="" draggable="false" /> : <>
+        <i className="person-leg left" /><i className="person-leg right" />
+        <i className="person-torso" /><i className="person-arm left" /><i className="person-arm right" />
+        {agent.avatar ? <img className="person-portrait" src={agent.avatar} alt="" draggable="false" /> : <i className="person-head" />}
+      </>}
     </span>
   </button>;
 }
