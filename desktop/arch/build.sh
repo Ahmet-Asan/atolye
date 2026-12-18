@@ -57,6 +57,6 @@ DESKTOP
 if command -v desktop-file-validate >/dev/null; then
   desktop-file-validate "$build_dir/$desktop_id.desktop"
 fi
-cp -- desktop/arch/PKGBUILD "$build_dir/PKGBUILD"
+cp -- desktop/arch/{PKGBUILD,launch.sh} "$build_dir/"
 cd "$build_dir"
 makepkg --clean --cleanbuild --force --noconfirm

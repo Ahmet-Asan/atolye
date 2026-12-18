@@ -1,6 +1,6 @@
 pkgname="$ATOLYE_ARCH_PACKAGE"
 pkgver="$ATOLYE_ARCH_VERSION"
-pkgrel=1
+pkgrel=2
 pkgdesc='Yerel yapay zekâ geliştirme atölyesi'
 arch=('x86_64')
 url='https://github.com/Ahmet-Asan/atolye'
@@ -16,7 +16,8 @@ options=('!strip' '!debug' '!lto')
 package() {
   install -dm755 "$pkgdir/opt/$pkgname" "$pkgdir/usr/bin"
   cp -a "$ATOLYE_ARCH_APPDIR"/. "$pkgdir/opt/$pkgname/"
-  ln -s "/opt/$pkgname/$pkgname" "$pkgdir/usr/bin/$pkgname"
+  sed "s|@PROGRAM@|/opt/$pkgname/$pkgname|" "$startdir/launch.sh" > "$pkgdir/usr/bin/$pkgname"
+  chmod 755 "$pkgdir/usr/bin/$pkgname"
 
   install -Dm644 "$startdir/$ATOLYE_ARCH_ID.desktop" "$pkgdir/usr/share/applications/$ATOLYE_ARCH_ID.desktop"
   if [[ -n "$ATOLYE_ARCH_ICON" ]]; then

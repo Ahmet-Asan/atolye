@@ -18,7 +18,7 @@ Tarayıcıda [yerel Atölye’yi](http://127.0.0.1:4174/) açın. **Örnek göre
 
 `npm run desktop` ile Atölye kendi penceresinde açılır. **Depo seç** düğmesi işletim sisteminin klasör seçicisini açar. Bir Flutter deponuz yoksa **Flutter örneğiyle dene** seçeneği yeni bir örnek repo oluşturur. Sağlayıcı CLI'ı, Git ve Flutter sistemde ayrı kurulur.
 
-Masaüstü paketini kaynak koddan üretmek için `npm run package -- --linux AppImage` çalıştırın. Windows x64 taşınabilir paket hedefi `npm run package -- --win portable`. Arch tabanlı sistemler için `npm run package:arch` x86-64 `.pkg.tar.zst` paketi üretir. Paketin menü kaydı GNOME ve KDE Plasma için aynı uygulama kimliğini kullanır.
+Masaüstü paketini kaynak koddan üretmek için `npm run package -- --linux AppImage` çalıştırın. Windows x64 taşınabilir paket hedefi `npm run package -- --win portable`. Arch tabanlı sistemler için `npm run package:arch` x86-64 `.pkg.tar.zst` paketi üretir. Paketin menü kaydı GNOME ve KDE Plasma için aynı uygulama kimliğini kullanır. Başlatıcı, X11 veya XWayland ekranı varsa bu yolu kullanır. Yerel Wayland’ı seçmek için `atolye --ozone-platform=wayland` komutunu kullanabilirsiniz.
 
 ### Sağlayıcılar
 
