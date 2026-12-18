@@ -213,13 +213,18 @@ dialog::backdrop { background: #080e0bd9; }
 .project-field { display: flex; align-items: end; gap: 7px; }
 .project-field > label { min-width: 0; flex: 1; }
 .project-field > button { height: 39px; flex-shrink: 0; }
-.person { position: absolute; z-index: 1; width: clamp(18px, 3.6vw, 40px); aspect-ratio: .8;
+.person { position: absolute; z-index: 3; width: clamp(28px, 3.9vw, 48px); aspect-ratio: .84;
   padding: 0; border: 0; background: transparent; transform: translate(-50%, -100%); }
 .person:hover .person-body, .person:focus-visible .person-body { filter: drop-shadow(0 0 4px var(--accent)); }
 .person-shadow { position: absolute; inset: 81% 7% 2%; border-radius: 50%; background: #0008; filter: blur(2px); }
 .person-body { display: block; position: absolute; inset: 0; transform-origin: 50% 97%;
   animation: person-idle 3.2s ease-in-out infinite; animation-delay: var(--beat); }
 .person-body i { position: absolute; display: block; }
+.person-portrait {
+  position: absolute; left: 20%; top: 1%; width: 60%; aspect-ratio: 1;
+  object-fit: cover; object-position: center; border: 1.5px solid #34241a;
+  border-radius: 48%; background: var(--skin); box-shadow: 0 1px 3px #0008;
+}
 .person-head { inset: 3% 23% 54%; background: var(--skin); border: 1px solid #31241a; border-radius: 48% 45% 47% 42%; box-shadow: inset 1px 3px var(--hair); }
 .person-head::before { content: ""; position: absolute; left: 14%; top: 53%; width: 13%; height: 13%; border-radius: 50%; background: #271d19; box-shadow: .3em 0 #271d19; }
 .person-torso { inset: 40% 22% 22%; background: var(--coat); border: 1px solid #262018; border-radius: 33% 33% 18% 18%; }
@@ -235,6 +240,17 @@ dialog::backdrop { background: #080e0bd9; }
 @keyframes person-arm { to { transform: rotate(-65deg); } }
 @media (prefers-reduced-motion: reduce) {
   .person-body, .person.working .person-body, .person.working .person-arm.right { animation: none; }
+}
+.person.roaming .person-body { animation: person-roam 6s ease-in-out infinite; animation-delay: var(--beat); }
+.person.roaming .person-leg.left, .person.roaming .person-leg.right { transform-origin: 50% 0; animation: person-stride .52s ease-in-out infinite alternate; }
+.person.roaming .person-leg.right { animation-direction: alternate-reverse; }
+@keyframes person-roam {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(32%, -7%); }
+}
+@keyframes person-stride { from { transform: rotate(-14deg); } to { transform: rotate(14deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .person.roaming .person-body, .person.roaming .person-leg.left, .person.roaming .person-leg.right { animation: none; }
 }
 .station { pointer-events: none; }
 .station button { pointer-events: auto; }

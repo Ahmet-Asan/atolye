@@ -46,21 +46,29 @@ function statusFor(agent, run) {
 
 function Person({ agent, isWorking, index, onSelect }) {
   const [coat, skin, hair] = characters[agent.id] || characters.specialist;
-  const [x, y] = ({ manager: [19, 35], developer: [66, 44], reviewer: [68, 86] })[agent.id]
+  const [x, y] = agent.position
+    || ({ manager: [25, 37], developer: [61, 51], reviewer: [65, 87] })[agent.id]
     || [15 + (index % 3) * 6, 79];
-  return <button type="button" className={`person ${isWorking ? 'working' : ''}`} title={agent.name}
+  return <button type="button" className={`person ${isWorking ? 'working' : 'roaming'}`} title={agent.name}
     aria-label={agent.name + ' kartını aç'} onClick={() => onSelect(agent.id)}
     style={{ left: x + '%', top: y + '%', '--coat': coat, '--skin': skin, '--hair': hair, '--beat': index * -.55 + 's' }}>
     <span className="person-shadow" />
-    <span className="person-body"><i className="person-leg left" /><i className="person-leg right" />
-      <i className="person-torso" /><i className="person-arm left" /><i className="person-arm right" /><i className="person-head" /></span>
+    <span className="person-body" aria-hidden="true"><i className="person-leg left" /><i className="person-leg right" />
+      <i className="person-torso" /><i className="person-arm left" /><i className="person-arm right" />
+      {agent.avatar ? <img className="person-portrait" src={agent.avatar} alt="" draggable="false" /> : <i className="person-head" />}
+    </span>
   </button>;
 }
 
 function Office({ profile, agents, run, selected, onSelect, onBoard, noteCount, onWelcome, latest, floor, onFloor, expanded, onExpand }) {
   const [zoom, setZoom] = useState(1);
   const map = useRef(null);
-  const chosen = agents.find(({ id }) => id === selected);
+  const guests = (profile?.officeGuests || []).flatMap((seat, index) => {
+    const member = profile.members.find(({ url }) => url === seat.member);
+    return member ? [{ ...member, id: `guest-${index}`, position: seat.position, room: seat.room, color: '#eab180', teamMember: true }] : [];
+  });
+  const people = [...agents, ...guests];
+  const chosen = people.find(({ id }) => id === selected);
   const reset = () => { setZoom(1); map.current.scrollTo(0, 0); };
   const switchFloor = (target) => {
     reset();
@@ -75,7 +83,7 @@ function Office({ profile, agents, run, selected, onSelect, onBoard, noteCount, 
         <img className="scene" src={room?.image || profile?.officeImage || '/atelier.webp'}
           alt={room?.alt || 'Yönetim odası, planlama bölümü, geliştirme masaları ve test laboratuvarı olan izometrik ofis'} draggable="false" />
         {floor === 'upper' && <>
-          {agents.map((agent, index) => <Person key={agent.id} agent={agent} index={index}
+          {people.map((agent, index) => <Person key={agent.id} agent={agent} index={index}
             isWorking={agent.status === 'working' || activeRoles[run?.phase] === agent.id} onSelect={onSelect} />)}
           {rooms.map((room) => <div key={room.name} className="station" style={{ left: `${room.x}%`, top: `${room.y}%` }}>
             {agents.filter((agent) => agent.room === room.name).map((agent) =>
@@ -113,7 +121,8 @@ function Office({ profile, agents, run, selected, onSelect, onBoard, noteCount, 
     {chosen && <div className="agent-detail" style={{ '--role': chosen.color }}>
       <button className="icon close" aria-label="Ajan kartını kapat" onClick={() => onSelect(null)}><X size={17} /></button>
       <div className="agent-name">{chosen.avatar && <img src={chosen.avatar} alt="" />}<strong>{chosen.name}</strong></div>
-      <p><i />{statusFor(chosen, run)} <span>· {chosen.room}</span></p>
+      <p><i />{chosen.teamMember ? chosen.role : statusFor(chosen, run)} <span>· {chosen.room}</span></p>
+      {chosen.role && !chosen.teamMember && <small>{chosen.role}</small>}
       {chosen.task && <small>{chosen.task}</small>}
       {chosen.report && <details><summary>Uzman görüşü</summary><pre>{chosen.report}</pre></details>}
     </div>}
