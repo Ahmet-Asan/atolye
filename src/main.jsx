@@ -36,6 +36,7 @@ async function api(path, data) {
 }
 
 function statusFor(agent, run) {
+  if (agent.passive) return 'Ofiste dolaşıyor';
   if (agent.status) return { queued: 'Sırada', working: 'Çalışıyor', done: 'Tamamladı', failed: 'Yarıda' }[agent.status];
   if (agent.id === 'manager' && run?.phase === 'planning') return 'Planlıyor';
   if (agent.id === 'manager' && run?.phase === 'approval') return 'Onay bekliyor';
@@ -49,7 +50,7 @@ function Person({ agent, isWorking, index, onSelect }) {
   const [x, y] = agent.position
     || ({ manager: [25, 37], developer: [61, 51], reviewer: [65, 87] })[agent.id]
     || [15 + (index % 3) * 6, 79];
-  return <button type="button" className={`person ${isWorking ? 'working' : 'roaming'}`} title={agent.name}
+  return <button type="button" className={`person ${isWorking ? 'working' : 'roaming'}${agent.passive ? ' writer' : ''}`} title={agent.name}
     aria-label={agent.name + ' kartını aç'} onClick={() => onSelect(agent.id)}
     style={{ left: x + '%', top: y + '%', '--coat': coat, '--skin': skin, '--hair': hair, '--beat': index * -.55 + 's' }}>
     <span className="person-shadow" />
@@ -86,10 +87,21 @@ function Office({ profile, agents, run, selected, onSelect, onBoard, noteCount, 
         <img className="scene" src={room?.image || profile?.officeImage || '/atelier.webp'}
           alt={room?.alt || 'Yönetim odası, planlama bölümü, geliştirme masaları ve test laboratuvarı olan izometrik ofis'} draggable="false" />
         {floor === 'upper' && <>
+          {profile?.office?.desks.map((desk) => {
+            const person = people.find((agent) => agent.desk === desk.id);
+            return <button type="button" key={desk.id}
+              className={`desk-marker${person ? ' occupied' : ''}`}
+              style={{ left: desk.marker[0] + '%', top: desk.marker[1] + '%' }}
+              title={person ? `Masa ${desk.id} · ${person.name}` : `Masa ${desk.id} · Boş`}
+              aria-label={person ? `Masa ${desk.id}, ${person.name}` : `Masa ${desk.id}, boş`}
+              onClick={person ? () => onSelect(person.id) : undefined} disabled={!person}>
+              {desk.id}
+            </button>;
+          })}
           {people.map((agent, index) => <Person key={agent.id} agent={agent} index={index}
             isWorking={agent.status === 'working' || activeRoles[run?.phase] === agent.id} onSelect={onSelect} />)}
           {rooms.map((room) => <div key={room.name} className="station" style={{ left: `${room.x}%`, top: `${room.y}%` }}>
-            {agents.filter((agent) => agent.room === room.name).map((agent) =>
+            {!profile?.office && agents.filter((agent) => agent.room === room.name).map((agent) =>
               <button className={`pin ${selected === agent.id ? 'selected' : ''}`} key={agent.id} style={{ '--role': agent.color }}
                 onClick={() => onSelect(agent.id)} aria-pressed={selected === agent.id}>
                 {agent.avatar ? <img src={agent.avatar} alt="" /> : <i />}
@@ -114,6 +126,9 @@ function Office({ profile, agents, run, selected, onSelect, onBoard, noteCount, 
       {profile.lowerFloor && <button type="button" aria-pressed={floor === 'lower'} onClick={() => switchFloor('lower')}>{profile.lowerFloor.name}</button>}
       {profile.board?.room && <button type="button" aria-pressed={floor === 'board'} onClick={() => switchFloor('board')}>{profile.board.room.name}</button>}
     </nav>}
+    {floor === 'upper' && profile?.office && <p className="desk-count" aria-label="Masa doluluğu">
+      {profile.office.desks.length - profile.office.emptyDesks.length}/{profile.office.desks.length} masa dolu
+    </p>}
     <div className="map-controls">
       <button title="Yakınlaştır" aria-label="Yakınlaştır" onClick={() => setZoom((z) => Math.min(z + 0.25, 2.25))}><Plus size={16} /></button>
       <button title="Uzaklaştır" aria-label="Uzaklaştır" onClick={() => setZoom((z) => Math.max(z - 0.25, 1))}><Minus size={16} /></button>
@@ -124,7 +139,7 @@ function Office({ profile, agents, run, selected, onSelect, onBoard, noteCount, 
     {chosen && <div className="agent-detail" style={{ '--role': chosen.color }}>
       <button className="icon close" aria-label="Ajan kartını kapat" onClick={() => onSelect(null)}><X size={17} /></button>
       <div className="agent-name">{chosen.avatar && <img src={chosen.avatar} alt="" />}<strong>{chosen.name}</strong></div>
-      <p><i />{chosen.teamMember ? chosen.role : statusFor(chosen, run)} <span>· {chosen.room}</span></p>
+      <p><i />{chosen.teamMember ? chosen.role : statusFor(chosen, run)} <span>· {chosen.desk ? `Masa ${chosen.desk}` : chosen.room}</span></p>
       {chosen.role && !chosen.teamMember && <small>{chosen.role}</small>}
       {chosen.task && <small>{chosen.task}</small>}
       {chosen.report && <details><summary>Uzman görüşü</summary><pre>{chosen.report}</pre></details>}
@@ -279,16 +294,36 @@ function Welcome({ ceremonies, profile, version }) {
   </section>;
 }
 
+function DesignChoice({ agent, designs }) {
+  const [choice, setChoice] = useState(agent.design || '');
+  const design = designs.find(({ id }) => id === choice);
+  return <label className="design-choice">Karakter
+    <select name={`design-${agent.id}`} value={choice} onChange={(event) => setChoice(event.target.value)}>
+      <option value="">Varsayılan</option>
+      {designs.filter((option) => !option.reserved).map((option) => <option value={option.id} key={option.id}>{option.name}</option>)}
+    </select>
+    {design && <img src={design.image} alt="" />}
+  </label>;
+}
+
 function Settings({ profile, action, members }) {
   return <>
     <form onSubmit={(event) => {
       event.preventDefault();
       const values = Object.fromEntries(new FormData(event.currentTarget));
-      action('appearance', { name: values.name, accent: values.accent, agents: values });
+      const agents = Object.fromEntries(profile.agents.filter((agent) => !agent.fixed).map((agent) => [
+        agent.id, { name: values[agent.id], design: values[`design-${agent.id}`] },
+      ]));
+      action('appearance', { name: values.name, accent: values.accent, agents });
     }}>
       <div className="form-row"><label>Atölye adı<input name="name" defaultValue={profile.name} maxLength="50" required /></label>
       <label>Vurgu rengi<input type="color" name="accent" defaultValue={profile.accent} /></label></div>
-      {profile.agents.map((agent) => <label key={agent.id}>{agent.room}<input name={agent.id} defaultValue={agent.name} maxLength="38" required /></label>)}
+      {profile.agents.map((agent) => agent.fixed
+        ? <p className="muted" key={agent.id}>{agent.name} · Sabit görünüm</p>
+        : <div className="agent-settings" key={agent.id}>
+            <label>{agent.role || agent.room}<input name={agent.id} defaultValue={agent.name} maxLength="38" required disabled={agent.fixedName} /></label>
+            {profile.office && <DesignChoice agent={agent} designs={profile.office.designs} />}
+          </div>)}
       <button type="submit" className="primary"><Check size={17} /> Görünümü kaydet</button>
     </form>
     {members?.length > 0 && <section className="members"><h3><Users size={18} /> Ekip</h3>{members.map((member) => <a key={member.name} href={member.url} target="_blank" rel="noreferrer">
@@ -335,7 +370,13 @@ function App() {
   const waiting = run?.phase === 'approval';
   const locked = busy || active || waiting;
   const directory = project ?? state?.project ?? '';
-  const agents = [...(profile?.agents || []), ...(run?.agents || [])];
+  const assignments = new Map((run?.agents || []).map((agent) => [agent.id, agent]));
+  const agents = profile?.office
+    ? profile.agents.map((person) => {
+        const assignment = assignments.get(person.id);
+        return assignment ? { ...person, task: assignment.task, report: assignment.report, status: assignment.status } : person;
+      })
+    : [...(profile?.agents || []), ...(run?.agents || [])];
   const names = Object.fromEntries(agents.map(({ id, name }) => [id, name]));
   const info = providers[provider];
   const goToBoard = () => {

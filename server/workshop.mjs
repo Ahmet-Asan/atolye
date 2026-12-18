@@ -24,15 +24,15 @@ const managerSchema = {
     specialists: {
       type: 'array', items: {
         type: 'object', additionalProperties: false,
-        properties: { name: { type: 'string' }, task: { type: 'string' } },
-        required: ['name', 'task'],
+        properties: { name: { type: 'string' }, task: { type: 'string' }, staffId: { type: 'string' }, area: { type: 'string' } },
+        required: ['name', 'task', 'staffId', 'area'],
       },
     },
   },
   required: ['plan', 'specialists'],
 };
 
-function parsePlan(answer) {
+function parsePlan(answer, maxSpecialists) {
   const fenced = answer.match(/```(?:json)?\s*([\s\S]+?)```/i);
   const from = answer.indexOf('{');
   const end = answer.lastIndexOf('}');
@@ -43,8 +43,8 @@ function parsePlan(answer) {
     if (typeof specialist?.name !== 'string' || typeof specialist.task !== 'string') return [];
     const name = clip(specialist.name, 55);
     const task = clip(specialist.task, 1000);
-    return name && task ? [{ id: randomUUID(), name, task, room: 'Planlama', color: '#e8bf78', status: 'queued' }] : [];
-  }).slice(0, 3) : [];
+    return name && task ? [{ id: randomUUID(), name, task, staffId: clip(specialist.staffId, 80), area: clip(specialist.area, 60), room: 'Planlama', color: '#e8bf78', status: 'queued' }] : [];
+  }).slice(0, maxSpecialists) : [];
   return { plan: plan.slice(0, 12), specialists };
 }
 
@@ -72,7 +72,9 @@ async function flutter(cwd) {
 }
 
 export class Workshop {
-  constructor(data, onAgentCreated = () => {}) {
+  constructor(data, onAgentCreated = () => {}, getRoster = () => null, getAppearances = () => ({})) {
+    this.getRoster = getRoster;
+    this.getAppearances = getAppearances;
     this.onAgentCreated = onAgentCreated;
     this.data = resolve(data);
     mkdirSync(this.data, { recursive: true, mode: 0o700 });
@@ -151,23 +153,45 @@ export class Workshop {
     this.event('manager', 'Plan, sabitlenmiş Git sürümü üzerinde hazırlanıyor.');
     const client = await openProvider(this.run.provider, worktree);
     try {
+      const roster = this.getRoster();
+      const maxSpecialists = roster ? roster.emptyDesks.length + roster.assignable.length : 3;
+      const instructions = roster
+        ? [
+          'Yalnız işe yarayacak uzmanlara görev ver. Mevcut uzman uygunsa önce onu kullan.',
+          'Mevcut uzman için staffId alanına kimliğini, area alanına uzmanlık alanını yaz. Yeni uzman ancak ilgili alanı karşılayan müsait uzman yoksa oluşturulur; staffId boş olsun ve area özgül uzmanlık alanını göstersin. Onay isteme.',
+          `Boş masa: ${roster.emptyDesks.length}. En çok ${maxSpecialists} uzman ata. Boş masa yoksa yalnız mevcut uzmanlara görev ver.`,
+          'Mevcut uzmanlar:',
+          ...roster.assignable.map((person) => `${person.id} (alan: ${person.area || 'özel'}) — ${person.focus}`),
+        ]
+        : ['Gerçekten gerekiyorsa en çok üç geçici uzman oluştur. staffId boş olsun.'];
       const prompt = [
         'Rolün Atölye yöneticisi. Yerel Flutter projesini yalnızca oku ve Türkçe bir plan hazırla. Kod yazma.',
-        'Gerçekten gerekiyorsa en çok üç geçici uzman oluştur. Uzmanların görevi bu planın kapsamı içinde bağımsız, salt okunur teknik incelemedir.',
-        'Küçük görevlerde mevcut ekibi kullan ve specialists listesini boş bırak. Ek onay isteme.',
-        'Yalnız geçerli JSON döndür: {"plan":["adım"],"specialists":[{"name":"Uzman rolü","task":"inceleyeceği iş"}]}.',
+        'Uzman görevi bu plan kapsamında salt okunur teknik incelemedir. Uzman gerekmiyorsa specialists boş kalabilir.',
+        ...instructions,
+        'Yalnız geçerli JSON döndür: {"plan":["adım"],"specialists":[{"name":"Uzman rolü","task":"inceleyeceği iş","staffId":"","area":""}]}.',
         'Kullanıcının görevi:', this.run.task,
       ].join('\n');
       const answer = await this.agent(client, 'manager', prompt, false, managerSchema);
       const pending = await git(worktree, ['status', '--porcelain']);
       if (pending.trim()) throw new Error('Planlama sırasında çalışma kopyasında beklenmeyen değişiklik oldu.');
-      const { plan, specialists } = parsePlan(answer);
+      const { plan, specialists } = parsePlan(answer, maxSpecialists);
       this.run.plan = plan;
-      this.run.agents = specialists;
-      for (const agent of specialists) {
-        this.event('manager', `${agent.name} oluşturuldu ve görevi atandı.`);
-        this.onAgentCreated(agent, this.run);
+      const { assignments, added } = roster
+        ? roster.assign(specialists, this.getAppearances())
+        : { assignments: specialists, added: specialists };
+      const newIds = new Set(added.map(({ id }) => id));
+      this.run.agents = assignments;
+      for (const agent of assignments) {
+        if (newIds.has(agent.id)) {
+          this.event('manager', agent.desk
+            ? `${agent.name} oluşturuldu, ${agent.desk}. masaya oturdu ve görevi atandı.`
+            : `${agent.name} oluşturuldu ve görevi atandı.`);
+          this.onAgentCreated(agent, this.run);
+        } else {
+          this.event('manager', `${agent.name} göreve atandı.`);
+        }
       }
+      if (specialists.length > assignments.length) this.event('manager', 'Bazı uzman istekleri mevcut ekip ve masa kapasitesine uymadı.');
       this.set('approval', 'manager', 'Plan hazır. Kod değişikliği için onay bekleniyor.');
     } finally {
       client.close();

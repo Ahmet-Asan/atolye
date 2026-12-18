@@ -3,6 +3,7 @@ import { createReadStream, existsSync, readFileSync, renameSync, statSync, write
 import { createServer } from 'node:http';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { OfficeRoster } from './roster.mjs';
 import { baseline, Workshop } from './workshop.mjs';
 import { login, providerStatus } from './providers.mjs';
 
@@ -20,12 +21,16 @@ const workshop = new Workshop(
     ceremonies = [{ id: agent.id, name: agent.name, task: agent.task, project: run.projectName, date: new Date().toISOString() }, ...ceremonies];
     persist(ceremonyFile, ceremonies);
   },
+  () => roster,
+  () => appearance.agents,
 );
 const appearanceFile = join(workshop.data, 'appearance.json');
 const boardFile = join(workshop.data, 'notes.json');
 const ceremonyFile = join(workshop.data, 'welcomes.json');
 const load = (file, fallback) => existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : fallback;
 const defaults = { name: 'Atölye', team: '', accent: '#a3ebbb', agents: {}, members: [], ...preset };
+const primary = baseline.map((agent) => ({ ...agent, ...defaults.agents[agent.id] }));
+const roster = preset.office ? new OfficeRoster(preset.office, join(workshop.data, 'office.json'), primary) : null;
 let appearance = load(appearanceFile, {});
 let notes = preset.board ? load(boardFile, []) : [];
 let ceremonies = preset.welcome ? load(ceremonyFile, []) : [];
@@ -49,13 +54,22 @@ async function status(refresh) {
 }
 
 function profile() {
+  const agents = (roster?.people || primary).map((agent) => {
+    const custom = agent.fixed ? {} : appearance.agents?.[agent.id];
+    const result = { ...agent, ...custom, name: agent.fixedName ? agent.name : (custom?.name || agent.name) };
+    if (!roster) return result;
+    const design = roster.designs.find(({ id }) => id === result.design);
+    const desk = roster.desks.find(({ id }) => id === result.desk);
+    return { ...result, sprite: design?.image, position: desk?.position || result.position };
+  });
   return {
     ...defaults, ...appearance,
     tracks: Object.fromEntries(Object.keys(trackSlots).map((id) => {
       const file = currentTrack(id);
       return [id, existsSync(file) ? statSync(file).mtimeMs : null];
     })),
-    agents: baseline.map((agent) => ({ ...agent, ...defaults.agents[agent.id], ...appearance.agents?.[agent.id] })),
+    agents,
+    office: roster ? { desks: roster.desks, emptyDesks: roster.emptyDesks, designs: roster.designs } : undefined,
   };
 }
 
@@ -200,7 +214,13 @@ async function route(request, response) {
       const name = text(data.name, 50);
       const accent = text(data.accent, 7);
       if (!name || !/^#[0-9a-f]{6}$/i.test(accent)) throw new Error('Geçerli bir atölye adı ve renk girin.');
-      const agents = Object.fromEntries(baseline.map(({ id, name }) => [id, { name: text(data.agents?.[id], 38) || name }]));
+      const agents = Object.fromEntries((roster?.people || primary).filter((agent) => !agent.fixed).map((agent) => {
+        const input = data.agents?.[agent.id];
+        const name = agent.fixedName ? agent.name : (text(typeof input === 'string' ? input : input?.name, 38) || agent.name);
+        const design = roster?.designs.some((option) => option.id === input?.design && !option.reserved)
+          ? input.design : appearance.agents?.[agent.id]?.design || agent.design;
+        return [agent.id, { name, design }];
+      }));
       appearance = { name, accent, agents };
       persist(appearanceFile, appearance);
       return json(response, profile());

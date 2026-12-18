@@ -45,6 +45,8 @@ Atölye hesap parolasını, OAuth belirtecini veya API anahtarını kendi veri d
 
 Çalışma kopyaları, son görev ve görünüm ayarları `.atolye/` altında saklanır. `ATOLYE_DATA` ile ayrı veri dizini kullanabilirsiniz. Hizmet yalnızca `127.0.0.1` üzerinde açılır. Varsayılan port `4174`, geçersiz kılmak için `ATOLYE_PORT`.
 
+Birden fazla kalıcı karakter ve masa düzeni için profile isteğe bağlı `office` alanı ekleyebilirsiniz. `office.desks` içindeki her masaya bir kimlik, görüntü yüzdesiyle `marker` ve karakter için `position` verin. `office.staff` içindeki bir karakteri `desk` ile masaya bağlayın. `focus` ve `area` alanları o karakteri yöneticinin görev atayabileceği bir uzman yapar. `passive: true` ile ofiste dolaşan bir karakter tanımlayabilirsiniz. Roller `office.designs` içindeki yerel görsellerle özelleştirilebilir. Yönetici boş masa olduğu sürece yeni uzman oluşturabilir. Kadro yerel veri dizininde saklanır.
+
 ## English quick start
 
 Atölye is a local, Turkish-language workshop for Flutter repositories. It uses three agent roles, can add read-only specialists automatically, and displays a real Git diff, Flutter test output, and reviewer feedback after explicit plan approval. Run `npm ci`, `npm run build`, and `npm run demo`. For your own repository, use `npm start`. See the provider table for the supported local authentication flows. The wall and custom appearance are local to your instance.
