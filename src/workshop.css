@@ -44,6 +44,9 @@ h1 { font-size: clamp(29px, 3.5vw, 47px); letter-spacing: -.048em; line-height: 
 .page-heading p::before { content: ""; width: 14px; height: 2px; background: #eab180; }
 .repo-tag { display: inline-flex; align-items: center; gap: 8px; padding: 9px 13px; border: 1px solid var(--line); border-radius: 7px; font: 13px var(--mono); color: var(--dim); }
 .workspace { display: grid; grid-template-columns: minmax(0, 1.72fr) minmax(320px, 1fr); gap: 16px; align-items: start; }
+.workspace.wide-office { grid-template-columns: minmax(0, 2.25fr) minmax(310px, 1fr); }
+.workspace.expanded { grid-template-columns: minmax(0, 1fr); }
+.expanded .map { max-height: min(75vh, 850px); }
 .panel, .office { border: 1px solid #456453; border-radius: 10px; background: var(--surface); min-width: 0; }
 .office { position: relative; overflow: hidden; isolation: isolate; background: #0e1814; }
 .map { aspect-ratio: 1.66; max-height: 62vh; min-height: 278px; overflow: auto; scrollbar-color: #476b54 #0c1712; }
@@ -58,6 +61,9 @@ h1 { font-size: clamp(29px, 3.5vw, 47px); letter-spacing: -.048em; line-height: 
   width: clamp(65px, 8vw, 122px); min-height: 38px; border: 1px solid transparent; border-radius: 4px;
   background: transparent; color: #fff3d9; position: relative; padding: 0;
 }
+.room-wall { width: 53%; height: 28%; }
+.room-wall .note-wall { width: 100%; height: 100%; }
+.room-wall .note-wall span { top: auto; bottom: 5%; }
 .note-wall:hover, .note-wall:focus-visible { border-color: #ffce91; background: #ffc59126; }
 .note-wall span {
   position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 2px;
@@ -68,9 +74,14 @@ h1 { font-size: clamp(29px, 3.5vw, 47px); letter-spacing: -.048em; line-height: 
   position: absolute; top: -6px; right: -6px; min-width: 16px; height: 16px; padding: 1px 3px;
   text-align: center; background: #ffcc8f; color: #362014; border-radius: 50%; font: 700 11px var(--mono);
 }
-.floor-controls { position: absolute; right: 10px; top: 10px; display: flex; gap: 4px; padding: 3px; border: 1px solid var(--line); border-radius: 6px; background: #101915e8; }
+.floor-controls { position: absolute; right: 10px; top: 10px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; padding: 3px; border: 1px solid var(--line); border-radius: 6px; background: #101915e8; }
 .floor-controls button { background: none; color: var(--dim); padding: 5px 8px; border: 0; border-radius: 4px; font: 11px var(--mono); }
 .floor-controls button[aria-pressed="true"] { color: var(--text); background: #294835; }
+.track { margin-bottom: 16px; }
+.track div, .track a { display: flex; align-items: center; gap: 7px; }
+.track div { color: var(--accent); font-size: 13px; margin-bottom: 8px; }
+.track a { color: var(--dim); margin-top: 5px; font-size: 12px; width: max-content; }
+.track iframe { display: block; width: 100%; aspect-ratio: 16 / 9; min-height: 200px; border: 1px solid var(--line); border-radius: 7px; background: #080d0a; }
 .stage-pin { --role: #eab180; font-size: 12px; }
 .stage-spotlight { font: 11px var(--mono); background: #201a11e8; border-radius: 4px; color: #f7db9b; padding: 4px 7px; white-space: nowrap; }
 .stage-spotlight i { display: inline-block; border-radius: 50%; width: 6px; height: 6px; margin-right: 5px; background: #f7db9b; box-shadow: 0 0 8px #f7db9b; }
@@ -172,7 +183,7 @@ dialog::backdrop { background: #080e0bd9; }
 .members a:hover b { color: var(--accent); }
 .members img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; }
 @media (max-width: 900px) {
-  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .workspace, .workspace.wide-office { grid-template-columns: minmax(0, 1fr); }
   .map { aspect-ratio: auto; min-height: 0; }
 }
 @media (max-width: 520px) {
@@ -188,6 +199,8 @@ dialog::backdrop { background: #080e0bd9; }
   .map { min-height: 230px; }
   .scene { min-height: 230px; }
   .room-name { display: none; }
+  .floor-controls { inset: 5px 5px auto auto; }
+  .floor-controls button { font-size: 9px; padding: 5px; }
   .pin { font-size: 9px; padding: 4px; }
   .task, .timeline { padding: 12px; }
   .progress { font-size: 10px; }

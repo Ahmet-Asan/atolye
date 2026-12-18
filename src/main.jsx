@@ -37,22 +37,23 @@ function statusFor(agent, run) {
   return 'Hazır';
 }
 
-function Office({ profile, agents, run, selected, onSelect, onBoard, noteCount, onWelcome, latest }) {
+function Office({ profile, agents, run, selected, onSelect, onBoard, noteCount, onWelcome, latest, floor, onFloor, expanded, onExpand }) {
   const [zoom, setZoom] = useState(1);
-  const [floor, setFloor] = useState('upper');
   const map = useRef(null);
   const chosen = agents.find(({ id }) => id === selected);
   const reset = () => { setZoom(1); map.current.scrollTo(0, 0); };
   const switchFloor = (target) => {
     reset();
     onSelect(null);
-    setFloor(target);
+    onFloor(target);
   };
+  const room = floor === 'lower' ? profile.lowerFloor : floor === 'board' ? profile.board.room : null;
+  const showBoard = profile?.board && floor === (profile.board.room ? 'board' : 'upper');
   return <section className="office" aria-label="Atölye haritası">
     <div className="map" ref={map}>
       <div className="world" style={{ width: `${zoom * 100}%` }}>
-        <img className="scene" src={floor === 'lower' ? profile.lowerFloor.image : (profile?.officeImage || '/atelier.webp')}
-          alt={floor === 'lower' ? profile.lowerFloor.alt : 'Yönetim odası, planlama bölümü, geliştirme masaları ve test laboratuvarı olan izometrik ofis'} draggable="false" />
+        <img className="scene" src={room?.image || profile?.officeImage || '/atelier.webp'}
+          alt={room?.alt || 'Yönetim odası, planlama bölümü, geliştirme masaları ve test laboratuvarı olan izometrik ofis'} draggable="false" />
         {floor === 'upper' && <>
           {rooms.map((room) => <div key={room.name} className="station" style={{ left: `${room.x}%`, top: `${room.y}%` }}>
             {agents.filter((agent) => agent.room === room.name).map((agent) =>
@@ -63,26 +64,29 @@ function Office({ profile, agents, run, selected, onSelect, onBoard, noteCount, 
               </button>)}
             <span className="room-name">{room.name}</span>
           </div>)}
-          {profile?.board && <div className="station note-station" style={{ left: `${profile.board.x}%`, top: `${profile.board.y}%` }}>
-            <button className="note-wall" onClick={onBoard} aria-label={profile.board.title}>
-              <span>{profile.board.title}</span>{noteCount > 0 && <b aria-label={noteCount + ' açık not'}>{noteCount}</b>}
-            </button>
-          </div>}
         </>}
+        {showBoard && <div className={`station note-station${floor === 'board' ? ' room-wall' : ''}`} style={{ left: `${profile.board.x}%`, top: `${profile.board.y}%` }}>
+          <button className="note-wall" onClick={onBoard} aria-label={profile.board.title}>
+            <span>{profile.board.title}</span>{noteCount > 0 && <b aria-label={noteCount + ' açık not'}>{noteCount}</b>}
+          </button>
+        </div>}
         {floor === 'lower' && profile.welcome && <div className="station stage" style={{ left: `${profile.welcome.x}%`, top: `${profile.welcome.y}%` }}>
-          <button className="pin stage-pin" onClick={onWelcome}><Music2 size={15} /> {profile.welcome.title}</button>
+          <button className="pin stage-pin" onClick={onWelcome}><Play size={15} /> {profile.welcome.action || profile.welcome.title}</button>
           {latest && <span className="stage-spotlight"><i />{latest.name} ekibe katıldı</span>}
         </div>}
       </div>
     </div>
-    {profile?.lowerFloor && <div className="floor-controls" aria-label="Ofis katları">
+    {(profile?.lowerFloor || profile?.board?.room) && <nav className="floor-controls" aria-label="Ofis odaları">
       <button type="button" aria-pressed={floor === 'upper'} onClick={() => switchFloor('upper')}>Üst kat</button>
-      <button type="button" aria-pressed={floor === 'lower'} onClick={() => switchFloor('lower')}>{profile.lowerFloor.name}</button>
-    </div>}
+      {profile.lowerFloor && <button type="button" aria-pressed={floor === 'lower'} onClick={() => switchFloor('lower')}>{profile.lowerFloor.name}</button>}
+      {profile.board?.room && <button type="button" aria-pressed={floor === 'board'} onClick={() => switchFloor('board')}>{profile.board.room.name}</button>}
+    </nav>}
     <div className="map-controls">
       <button title="Yakınlaştır" aria-label="Yakınlaştır" onClick={() => setZoom((z) => Math.min(z + 0.25, 2.25))}><Plus size={16} /></button>
       <button title="Uzaklaştır" aria-label="Uzaklaştır" onClick={() => setZoom((z) => Math.max(z - 0.25, 1))}><Minus size={16} /></button>
-      <button title="Tüm ofisi göster" aria-label="Tüm ofisi göster" onClick={reset}><Maximize size={15} /></button>
+      <button title="Tüm ofisi göster" aria-label="Tüm ofisi göster" onClick={reset}><House size={15} /></button>
+      {profile?.wideOffice && <button title={expanded ? 'Ofis görünümünü küçült' : 'Ofis görünümünü büyüt'}
+        aria-label={expanded ? 'Ofis görünümünü küçült' : 'Ofis görünümünü büyüt'} aria-pressed={expanded} onClick={onExpand}><Maximize size={15} /></button>}
     </div>
     {chosen && <div className="agent-detail" style={{ '--role': chosen.color }}>
       <button className="icon close" aria-label="Ajan kartını kapat" onClick={() => onSelect(null)}><X size={17} /></button>
@@ -142,7 +146,7 @@ function Result({ tab, run, action }) {
 function Dialog({ title, icon: Icon, onClose, children }) {
   const element = useRef(null);
   useEffect(() => { element.current.showModal(); }, []);
-  return <dialog ref={element} onCancel={onClose} onClick={(event) => { if (event.target === element.current) onClose(); }}>
+  return <dialog ref={element} aria-label={title} onCancel={onClose} onClick={(event) => { if (event.target === element.current) onClose(); }}>
     <div className="dialog-inner">
       <header><h2><Icon size={20} /> {title}</h2><button className="icon" aria-label="Kapat" onClick={onClose}><X size={19} /></button></header>
       {children}
@@ -150,11 +154,23 @@ function Dialog({ title, icon: Icon, onClose, children }) {
   </dialog>;
 }
 
+function Track({ media }) {
+  if (!media || !/^[a-zA-Z0-9_-]{11}$/.test(media.video)) return null;
+  const embed = `https://www.youtube-nocookie.com/embed/${media.video}?autoplay=1&playsinline=1`;
+  return <section className="track" aria-label="Oynatılan müzik">
+    <div><Music2 size={17} /><strong>{media.title}</strong></div>
+    <iframe src={embed} title={media.title} allow="autoplay; encrypted-media; fullscreen"
+      referrerPolicy="strict-origin-when-cross-origin" allowFullScreen />
+    <a href={`https://www.youtube.com/watch?v=${media.video}`} target="_blank" rel="noreferrer">YouTube’da aç <ArrowRight size={13} /></a>
+  </section>;
+}
+
 function Notes({ notes, action, profile }) {
   const [kind, setKind] = useState('Sorun');
   const [note, setNote] = useState('');
   const [author, setAuthor] = useState('');
   return <div className="wall">
+    <Track media={profile.media} />
     <form onSubmit={async (event) => {
       event.preventDefault();
       if (await action('notes', { kind, author, note })) setNote('');
@@ -178,6 +194,7 @@ function Notes({ notes, action, profile }) {
 
 function Welcome({ ceremonies, profile }) {
   return <section className="welcome-list">
+    <Track media={profile.media} />
     {ceremonies.length ? ceremonies.map((entry) => <article key={entry.id}>
       <Music2 size={18} />
       <div><h3>{entry.name} ekibe katıldı</h3>
@@ -214,6 +231,8 @@ function App() {
   const [task, setTask] = useState('');
   const [tab, setTab] = useState('plan');
   const [selected, setSelected] = useState(null);
+  const [floor, setFloor] = useState('upper');
+  const [expanded, setExpanded] = useState(false);
   const [dialog, setDialog] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -245,6 +264,14 @@ function App() {
   const agents = [...(profile?.agents || []), ...(run?.agents || [])];
   const names = Object.fromEntries(agents.map(({ id, name }) => [id, name]));
   const info = providers[provider];
+  const goToBoard = () => {
+    if (profile.board.room) {
+      setFloor('board');
+      setSelected(null);
+    } else {
+      setDialog('board');
+    }
+  };
 
   useEffect(() => {
     if (!profile) return;
@@ -281,7 +308,7 @@ function App() {
         {profile?.team && <span>{profile.team}</span>}</div>
       <nav>
         <button onClick={() => setDialog('provider')}><i className={info?.ready ? 'online' : ''} /> {info?.label || 'Codex'} <span className="connection">{info?.ready ? 'bağlı' : 'bağlantısı'}</span><ChevronDown size={14} /></button>
-        {profile?.board && <button aria-label={profile.board.title} onClick={() => setDialog('board')}><MessageSquare size={16} /><span>{profile.board.title}</span></button>}
+        {profile?.board && <button aria-label={profile.board.title} onClick={goToBoard}><MessageSquare size={16} /><span>{profile.board.title}</span></button>}
         <button onClick={() => setDialog('appearance')}><Settings2 size={17} /><span>Görünüm</span></button>
       </nav>
     </div>
@@ -291,11 +318,12 @@ function App() {
         <span className="repo-tag" title={directory}><GitBranch size={17} /> {directory ? directory.split('/').filter(Boolean).at(-1) : 'Depo seçilmedi'}</span>
       </header>
       {error && !dialog && <p role="alert" className="alert">{error}</p>}
-      <div className="workspace">
+      <div className={`workspace${profile?.wideOffice ? ' wide-office' : ''}${expanded ? ' expanded' : ''}`}>
         <div className="workspace-left">
-          <Office profile={profile} agents={agents} run={run} selected={selected} onSelect={setSelected}
+          <Office key={floor} profile={profile} agents={agents} run={run} selected={selected} onSelect={setSelected}
             onBoard={() => setDialog('board')} noteCount={state?.notes.filter((note) => !note.resolved).length || 0}
-            onWelcome={() => setDialog('welcome')} latest={state?.ceremonies[0]} />
+            onWelcome={() => setDialog('welcome')} latest={state?.ceremonies[0]} floor={floor} onFloor={setFloor}
+            expanded={expanded} onExpand={() => setExpanded((value) => !value)} />
           <Progress phase={run?.phase} />
           <Timeline events={run?.events || []} names={names} />
         </div>

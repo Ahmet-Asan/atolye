@@ -10,6 +10,8 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const dist = join(root, 'dist');
 const profilePath = process.env.ATOLYE_PROFILE ? resolve(process.env.ATOLYE_PROFILE) : null;
 const preset = profilePath ? JSON.parse(readFileSync(profilePath, 'utf8')) : {};
+const embeds = [preset.board?.media, preset.welcome?.media].some((media) => /^[a-zA-Z0-9_-]{11}$/.test(media?.video || ''));
+const frames = embeds ? '; frame-src https://www.youtube-nocookie.com' : '';
 const workshop = new Workshop(
   process.env.ATOLYE_DATA || join(process.cwd(), '.atolye', basename(profilePath || 'public', '.json')),
   (agent, run) => {
@@ -160,7 +162,7 @@ if (!existsSync(join(dist, 'index.html'))) {
 } else {
   var server = createServer((request, response) => {
     response.setHeader('x-content-type-options', 'nosniff');
-    response.setHeader('content-security-policy', "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    response.setHeader('content-security-policy', "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" + frames);
     route(request, response).catch((error) => json(response, { error: error.message }, 400));
   });
   server.on('error', (error) => { console.error(error.message); process.exitCode = 1; });
