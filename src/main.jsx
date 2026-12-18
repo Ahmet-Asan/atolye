@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Music2, ArrowDownRight, ArrowRight, Check, ChevronDown, ClipboardList, Code2, FileText, FolderOpen, FlaskConical, GitBranch, House, List, Maximize, MessageSquare, Minus, Play, Plus, Settings2, Users, X } from 'lucide-react';
+import { ManagerChat } from './ManagerChat.jsx';
 import { currentPosition, homeOf, stepOffice } from './office-life.mjs';
 import './workshop.css';
 
@@ -23,7 +24,7 @@ const characters = {
   reviewer: ['#5c8a9c', '#84583f', '#241e1d'],
   specialist: ['#9277a9', '#ba8969', '#482f26'],
 };
-const activeRoles = { planning: 'manager', implementing: 'developer', testing: 'reviewer', reviewing: 'reviewer' };
+const activeRoles = { summarizing: 'manager', planning: 'manager', implementing: 'developer', testing: 'reviewer', reviewing: 'reviewer' };
 const sample = 'Sayaca bir sıfırlama düğmesi ekle ve düğmeye basıldığında sayacın sıfıra döndüğünü widget testiyle doğrula.';
 const clock = (time) => new Date(time).toLocaleTimeString('tr-TR');
 
@@ -37,7 +38,9 @@ async function api(path, data) {
 }
 
 function statusFor(agent, run, presence) {
-  const activity = { walking: 'Yürüyor', visiting: 'Molada', mourning: 'Duvarda', 'wall-touch': 'Duvarda', listening: 'Müzik dinliyor' }[presence?.pose];
+  const activity = { 'chair-pull': 'Sandalyeyi çekiyor', 'sitting-down': 'Oturuyor', 'chair-slide': 'Masaya yaklaşıyor',
+    'standing-up': 'Masadan kalkıyor', reporting: 'Yöneticiye rapor veriyor', 'coffee-pickup': 'Kahve alıyor',
+    'coffee-drink': 'Balkonda kahve içiyor', writing: 'Not yazıyor', 'square-rest': 'Meydanda dinleniyor', walking: 'Yürüyor', visiting: 'Molada', mourning: 'Duvarda', 'wall-touch': 'Duvarda', listening: 'Müzik dinliyor' }[presence?.pose];
   if (activity) return activity;
   if (agent.passive) return 'Ofiste dolaşıyor';
   if (agent.status) return { queued: 'Sırada', working: 'Çalışıyor', done: 'Tamamladı', failed: 'Yarıda' }[agent.status];
@@ -53,7 +56,7 @@ function useOfficeLife(people, run, profile) {
   const current = useRef(null);
   const [presence, setPresence] = useState(new Map());
   const working = new Set(people.filter((agent) => agent.status === 'working' || activeRoles[run?.phase] === agent.id).map(({ id }) => id));
-  current.current = { people, working, rooms: { board: Boolean(profile?.board?.room), lower: Boolean(profile?.lowerFloor) } };
+  current.current = { people, working, rooms: { board: Boolean(profile?.board?.room), lower: Boolean(profile?.lowerFloor), city: Boolean(profile?.city), square: Boolean(profile?.square) } };
   useEffect(() => {
     const tick = () => {
       if (document.hidden) return;
@@ -72,19 +75,29 @@ function useOfficeLife(people, run, profile) {
 // Feet anchor the character in the same depth order as the scenery.
 const depthAt = (y) => 1 + Math.round(y * 2);
 
+const bodyParts = ['whole', 'torso', 'left-foot', 'right-foot'];
+const chairPoses = new Set(['chair-pull', 'sitting-down', 'chair-slide', 'working', 'standing-up', 'writing']);
+
 function Person({ agent, isWorking, presence, index, onSelect }) {
   const [coat, skin, hair] = characters[agent.id] || characters.specialist;
   const [x, y] = presence?.point || homeOf(agent, index);
   const pose = presence?.pose || 'resting';
   const motion = isWorking && pose === 'resting' ? 'working' : pose;
+  const palette = agent.motion || {};
+  const hasChair = chairPoses.has(motion);
+  const cups = presence?.prop === 'coffee' || ['coffee-pickup', 'coffee-drink'].includes(motion);
   return <button type="button" className={`person ${motion}`} title={agent.name}
     data-pose={motion} aria-label={agent.name + ' kartını aç'} onClick={() => onSelect(agent.id)}
-    style={{ left: x + '%', top: y + '%', '--coat': coat, '--skin': skin, '--hair': hair, '--beat': index * -.55 + 's', zIndex: depthAt(y),
-      '--perspective': 0.76 + y * 0.0032, '--facing': presence?.facing || 1 }}>
+    style={{ left: x + '%', top: y + '%', '--coat': agent.coat || coat, '--skin': skin, '--hair': hair, '--beat': index * -.55 + 's', zIndex: depthAt(y),
+      '--perspective': 0.76 + y * 0.0032, '--facing': presence?.facing || 1,
+      '--stride': (palette.stride || .48) + 's', '--work-beat': (palette.work || .55) + 's',
+      '--seat-height': (palette.seat || 24) + '%', '--seat-shift': (palette.reach || 12) + '%'
+ }}>
     <span className="person-shadow" />
+    {hasChair && <span className="agent-chair" aria-hidden="true"><i /><i /></span>}
     <span className="person-body" aria-hidden="true">
       {agent.sprite ? <span className="sprite-frame">
-        {['whole', 'torso', 'left-foot', 'right-foot'].map((part) =>
+        {bodyParts.map((part) =>
           <img key={part} className={`person-sprite ${part}`} src={agent.sprite} alt="" draggable="false" />)}
       </span> : <>
         <i className="person-leg left" /><i className="person-leg right" />
@@ -92,6 +105,9 @@ function Person({ agent, isWorking, presence, index, onSelect }) {
         {agent.avatar ? <img className="person-portrait" src={agent.avatar} alt="" draggable="false" /> : <i className="person-head" />}
       </>}
     </span>
+    {motion === 'working' && <span className="agent-terminal" aria-hidden="true"><i /><i /><i /></span>}
+    {cups && <span className="agent-cup" aria-hidden="true"><i /></span>}
+    {['reporting', 'writing'].includes(pose) && <span className="agent-paper" aria-hidden="true" />}
     {pose === 'mourning' && <span className="person-tear" aria-hidden="true" />}
     {pose === 'listening' && <Music2 className="person-note" size={13} aria-hidden="true" />}
   </button>;
@@ -143,7 +159,7 @@ function Office({ profile, agents, run, selected, onSelect, onBoard, noteCount, 
     map.current?.scrollTo(0, 0);
   }, [floor]);
 
-  const room = floor === 'lower' ? profile.lowerFloor : floor === 'board' ? profile.board.room : null;
+  const room = floor === 'lower' ? profile.lowerFloor : floor === 'board' ? profile.board.room : floor === 'city' ? profile.city : floor === 'square' ? profile.square : null;
   const scene = room?.image || profile?.officeImage || '/atelier.webp';
   const foreground = room?.foreground || (floor === 'upper' && !profile?.officeImage ? officeForeground : []);
   const showBoard = profile?.board && floor === (profile.board.room ? 'board' : 'upper');
@@ -195,8 +211,10 @@ function Office({ profile, agents, run, selected, onSelect, onBoard, noteCount, 
       </div>
     </div>
     {song?.file && <audio ref={ambient} src={song.file} preload="none" loop />}
-    {(profile?.lowerFloor || profile?.board?.room) && <nav className="floor-controls" aria-label="Ofis odaları">
+    {(profile?.lowerFloor || profile?.board?.room || profile?.city || profile?.square) && <nav className="floor-controls" aria-label="Ofis odaları">
       <button type="button" aria-pressed={floor === 'upper'} onClick={() => switchFloor('upper')}>Üst kat</button>
+      {profile.city && <button type="button" aria-pressed={floor === 'city'} onClick={() => switchFloor('city')}>{profile.city.name}{roomCount('city') > 0 && <small>{roomCount('city')}</small>}</button>}
+      {profile.square && <button type="button" aria-pressed={floor === 'square'} onClick={() => switchFloor('square')}>{profile.square.name}{roomCount('square') > 0 && <small>{roomCount('square')}</small>}</button>}
       {profile.lowerFloor && <button type="button" aria-pressed={floor === 'lower'} onClick={() => switchFloor('lower')}>{profile.lowerFloor.name}{roomCount('lower') > 0 && <small>{roomCount('lower')}</small>}</button>}
       {profile.board?.room && <button type="button" aria-pressed={floor === 'board'} onClick={() => switchFloor('board')}>{profile.board.room.name}{roomCount('board') > 0 && <small>{roomCount('board')}</small>}</button>}
     </nav>}
@@ -452,19 +470,36 @@ function App() {
     return () => { live = false; clearTimeout(timer); };
   }, []);
 
+  const [view, setView] = useState('chat');
+  const [model, setModel] = useState('');
+  const [modelList, setModelList] = useState([]);
+  const conversation = state?.conversation;
+  const session = conversation?.session;
+  const modelProvider = session?.provider || provider;
   const run = state?.run;
+  const work = view === 'chat' ? session : run;
+  useEffect(() => {
+    let current = true;
+    setModelList([]);
+    api('models?provider=' + encodeURIComponent(modelProvider)).then((value) => {
+      if (current) setModelList(value.models);
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [modelProvider]);
+  useEffect(() => {
+    setModel(session?.model || '');
+  }, [session?.id, session?.model]);
   const profile = state?.profile;
   const active = running.includes(run?.phase);
   const waiting = run?.phase === 'approval';
   const locked = busy || active || waiting;
-  const directory = project ?? state?.project ?? '';
-  const assignments = new Map((run?.agents || []).map((agent) => [agent.id, agent]));
-  const agents = profile?.office
-    ? profile.agents.map((person) => {
-        const assignment = assignments.get(person.id);
-        return assignment ? { ...person, task: assignment.task, report: assignment.report, status: assignment.status } : person;
-      })
-    : [...(profile?.agents || []), ...(run?.agents || [])];
+  const directory = project ?? session?.project ?? state?.project ?? '';
+  const assignments = new Map((work?.agents || []).map((agent) => [agent.id, agent]));
+  const agents = [...(profile?.agents || []).map((person) => {
+    const assignment = assignments.get(person.id);
+    assignments.delete(person.id);
+    return assignment ? { ...person, task: assignment.task, report: assignment.report, reportId: assignment.reportId, status: assignment.status } : person;
+  }), ...assignments.values()];
   const names = Object.fromEntries(agents.map(({ id, name }) => [id, name]));
   const info = providers[provider];
   const goToBoard = () => {
@@ -489,9 +524,7 @@ function App() {
     try {
       await api(path, data);
       setState(await api('state'));
-      if (path === 'login') setNotice(provider === 'claude'
-        ? 'Claude Console açıldı. API anahtarını ortam değişkeniyle verip Atölye’yi yeniden başlatın.'
-        : 'Oturum açma komutu terminalde açıldı. Bitince bağlantıyı yenileyin.');
+      if (path === 'login') setNotice('Oturum açma komutu terminalde açıldı. Bitince bağlantıyı yenileyin.');
       return true;
     } catch (error) {
       setError(error.message);
@@ -529,21 +562,26 @@ function App() {
     </div>
     <main>
       <header className="page-heading">
-        <div><h1>Çalışma tezgâhı</h1><p>Depo seç, görevi yaz, planı onayla.</p></div>
+        <div><h1>{view === 'chat' ? 'Ajan Atölyesi' : 'Flutter tezgâhı'}</h1>
+          <div className="tabs view-switch"><button aria-pressed={view === 'chat'} onClick={() => setView('chat')}>Yönetici sohbeti</button>
+            <button aria-pressed={view === 'flutter'} onClick={() => setView('flutter')}>Flutter görevi</button></div></div>
         <span className="repo-tag" title={directory}><GitBranch size={17} /> {directory ? directory.split('/').filter(Boolean).at(-1) : 'Depo seçilmedi'}</span>
       </header>
       {error && !dialog && <p role="alert" className="alert">{error}</p>}
       <div className={`workspace${profile?.wideOffice ? ' wide-office' : ''}${expanded ? ' expanded' : ''}`}>
         <div className="workspace-left">
-          <Office profile={profile} agents={agents} run={run} selected={selected} onSelect={setSelected}
+          <Office profile={profile} agents={agents} run={work} selected={selected} onSelect={setSelected}
             onBoard={() => setDialog('board')} noteCount={state?.notes.filter((note) => !note.resolved).length || 0}
             onWelcome={() => setDialog('welcome')} latest={state?.ceremonies[0]} floor={floor} onFloor={setFloor}
             expanded={expanded} onExpand={() => setExpanded((value) => !value)} dialogOpen={Boolean(dialog)}
             onSymbol={() => action('wall/symbol', { visible: !profile.wallSymbol })} />
-          <Progress phase={run?.phase} />
-          <Timeline events={run?.events || []} names={names} />
+          {view === 'flutter' && <Progress phase={run?.phase} />}
+          <Timeline events={work?.events || []} names={names} />
         </div>
-        <section className="task panel">
+        {view === 'chat' ? <ManagerChat chat={conversation} directory={directory} setProject={setProject} selectProject={selectProject}
+          provider={provider} providerLabel={providers[session?.provider || provider]?.label || session?.provider || 'Codex'}
+          model={model} setModel={setModel} modelList={modelList} busy={busy || active || waiting} action={action}
+          onProvider={() => setDialog('provider')} /> : <section className="task panel">
           <h2><ClipboardList size={21} /> Görev</h2>
           <form onSubmit={(event) => {
             event.preventDefault();
@@ -563,7 +601,7 @@ function App() {
             {panels.map(([id, label, Icon]) => <button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}><Icon size={16} /> {label}</button>)}
           </div>
           <Result tab={tab} run={run} action={action} />
-        </section>
+        </section>}
       </div>
     </main>
     {dialog && <Dialog title={{ board: profile?.board?.title, welcome: profile?.welcome?.title, appearance: 'Görünüm', provider: 'Sağlayıcı bağlantısı' }[dialog]}
@@ -575,7 +613,7 @@ function App() {
       {dialog === 'appearance' && profile && <Settings profile={profile} action={action} members={profile.members} />}
       {dialog === 'provider' && <>
         {Object.entries(providers).map(([id, option]) => <label className="provider" key={id}>
-          <input type="radio" checked={provider === id} onChange={() => { setProvider(id); setNotice(''); }} disabled={locked} name="provider" />
+          <input type="radio" checked={provider === id} onChange={() => { setProvider(id); setModel(''); setNotice(''); }} disabled={locked} name="provider" />
           <span><b>{option.label}</b><small>{option.hint}</small></span>
           <span className="provider-state">{!option.installed ? 'CLI bulunamadı' : option.ready ? 'Bağlı' : option.ready === null ? 'Oturum görevde doğrulanır' : 'Bağlantı gerekli'}</span>
         </label>)}

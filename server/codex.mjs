@@ -87,10 +87,10 @@ export class Codex {
     this.#send({ method: 'initialized' });
   }
 
-  async agent({ cwd, prompt, writable, schema, onItem = () => {} }) {
+  async agent({ cwd, prompt, writable, schema, model, onItem = () => {} }) {
     const { thread } = await this.request('thread/start', {
       cwd, ephemeral: true, approvalPolicy: 'never', sandbox: writable ? 'workspace-write' : 'read-only',
-      serviceName: 'atolye',
+      serviceName: 'atolye', ...(model && { model }),
     });
     let timer;
     const { promise, resolve, reject } = Promise.withResolvers();

@@ -4,8 +4,11 @@ import { createServer } from 'node:http';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { OfficeRoster } from './roster.mjs';
-import { baseline, Workshop } from './workshop.mjs';
-import { login, providerStatus } from './providers.mjs';
+import { active, baseline, Workshop } from './workshop.mjs';
+import { availableModels, login, providerStatus } from './providers.mjs';
+
+import { defaultOffice, defaultSeats, terrace, townSquare } from './default-office.mjs';
+import { Conversations } from './conversation.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const dist = join(root, 'dist');
@@ -16,11 +19,7 @@ const mediaPolicy = (Object.keys(trackSlots).length || preset.welcome?.ambient) 
 const maxTrackSize = 40 * 1024 * 1024;
 const workshop = new Workshop(
   process.env.ATOLYE_DATA || join(process.cwd(), '.atolye', basename(profilePath || 'public', '.json')),
-  (agent, run) => {
-    if (!preset.welcome) return;
-    ceremonies = [{ id: agent.id, name: agent.name, task: agent.task, project: run.projectName, date: new Date().toISOString() }, ...ceremonies];
-    persist(ceremonyFile, ceremonies);
-  },
+  addCeremony,
   () => roster,
   () => appearance.agents,
 );
@@ -28,12 +27,20 @@ const appearanceFile = join(workshop.data, 'appearance.json');
 const boardFile = join(workshop.data, 'notes.json');
 const ceremonyFile = join(workshop.data, 'welcomes.json');
 const load = (file, fallback) => existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : fallback;
-const defaults = { name: 'Atölye', team: '', accent: '#a3ebbb', agents: {}, members: [], ...preset };
-const primary = baseline.map((agent) => ({ ...agent, ...defaults.agents[agent.id] }));
-const roster = preset.office ? new OfficeRoster(preset.office, join(workshop.data, 'office.json'), primary) : null;
+const defaults = { name: 'Atölye', team: '', accent: '#a3ebbb', agents: {}, members: [], city: terrace, square: townSquare, ...preset };
+const primary = baseline.map((agent) => ({ ...agent, ...(!preset.office && defaultSeats[agent.id]), ...defaults.agents[agent.id] }));
+const roster = new OfficeRoster(preset.office || defaultOffice, join(workshop.data, 'office.json'), primary);
 let appearance = load(appearanceFile, {});
 let notes = preset.board ? load(boardFile, []) : [];
 let ceremonies = preset.welcome ? load(ceremonyFile, []) : [];
+function addCeremony(agent, run) {
+  if (!preset.welcome) return;
+  ceremonies = [{ id: agent.id, name: agent.name, task: agent.task, project: run.projectName, date: new Date().toISOString() }, ...ceremonies];
+  persist(ceremonyFile, ceremonies);
+}
+const conversations = new Conversations(workshop.data, {
+  roster: () => roster, appearances: () => appearance.agents, onHire: addCeremony,
+});
 const port = Number(process.env.ATOLYE_PORT ?? 4174);
 const host = '127.0.0.1';
 
@@ -57,10 +64,9 @@ function profile() {
   const agents = (roster?.people || primary).map((agent) => {
     const custom = agent.fixed ? {} : appearance.agents?.[agent.id];
     const result = { ...agent, ...custom, name: agent.fixedName ? agent.name : (custom?.name || agent.name) };
-    if (!roster) return result;
     const design = roster.designs.find(({ id }) => id === result.design);
     const desk = roster.desks.find(({ id }) => id === result.desk);
-    return { ...result, sprite: design?.image, position: desk?.position || result.position };
+    return { ...result, sprite: design?.image, motion: design?.motion, coat: design?.coat, position: desk?.position || result.position };
   });
   return {
     ...defaults, ...appearance,
@@ -182,8 +188,9 @@ async function route(request, response) {
   if (request.method === 'GET') {
     if (track) return streamTrack(request, response, currentTrack(track));
     if (path === '/api/state') return json(response, {
-      run: workshop.run ?? null, profile: profile(), project: process.env.ATOLYE_PROJECT || '', notes, ceremonies,
+      conversation: conversations.snapshot(), run: workshop.run ?? null, profile: profile(), project: process.env.ATOLYE_PROJECT || '', notes, ceremonies,
     });
+    if (path === '/api/models') return json(response, await availableModels(url.searchParams.get('provider'), root));
     if (path === '/api/providers') return json(response, await status(url.searchParams.has('refresh')));
     if (path.startsWith('/api/')) return json(response, { error: 'İşlem bulunamadı.' }, 404);
     if (path.startsWith('/profile/') && profilePath && /^\/profile\/[a-z\d-]+\.(jpg|png|webp|svg|mp3)$/i.test(path)) {
@@ -200,7 +207,20 @@ async function route(request, response) {
   if (track) return json(response, await saveTrack(request, track), 201);
   const data = await payload(request);
   switch (path) {
+    case '/api/chat/send':
+    case '/api/chat/select':
+    case '/api/chat/approve': {
+      if (active.has(workshop.run?.phase) || workshop.run?.phase === 'approval') throw new Error('Flutter görevi devam ediyor.');
+      if (path.endsWith('/send')) await conversations.send(data);
+      else if (path.endsWith('/select')) conversations.select(data.id);
+      else {
+        if (typeof data.approved !== 'boolean') throw new Error('Geçersiz plan onayı.');
+        conversations.approve(data.approved);
+      }
+      return json(response, { ok: true }, 202);
+    }
     case '/api/plan':
+      if (conversations.busy || conversations.opening || conversations.session?.phase === 'approval') throw new Error('Yönetici sohbetinde bir görev devam ediyor.');
       return json(response, await workshop.start(data), 202);
     case '/api/approve':
       workshop.approve(data.id);

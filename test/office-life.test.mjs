@@ -29,3 +29,25 @@ test('duvarı ve salonu olmayan ofiste ajan üst katta dolaşır', () => {
   const states = stepOffice(positions(), team, new Set(), {}, 4000, () => 0.99);
   assert.ok(states.get('test').route.every(({ floor }) => floor === 'upper'));
 });
+
+test('görev sandalye geçişlerini, tamamlanan rapor ise Yönetici ziyaretini başlatır', () => {
+  const busy = new Set(['test']);
+  const agent = stepOffice(positions(), team, busy, {}, 200).get('test');
+  assert.deepEqual(agent.route.map((entry) => entry.pose), ['chair-pull', 'sitting-down', 'chair-slide']);
+  const completedAt = agent.route.at(-1).end;
+  const reported = stepOffice(new Map([['test', agent]]), [{ ...team[0], reportId: 'report-1' }], new Set(), {}, completedAt).get('test');
+  assert.equal(reported.route[0].pose, 'standing-up');
+  assert.ok(reported.route.some((entry) => entry.pose === 'reporting'));
+  assert.equal(reported.lastReport, 'report-1');
+  const next = stepOffice(new Map([['test', reported]]), [{ ...team[0], reportId: 'report-1' }], new Set(), {}, completedAt + 100).get('test');
+  assert.equal(next.route, reported.route);
+});
+
+test('şehir molasında fincan alınır ve balkonda kahve içilir', () => {
+  const state = stepOffice(positions(), team, new Set(), { city: true }, 4000, () => .99).get('test');
+  const coffee = state.route.find((entry) => entry.pose === 'coffee-drink');
+  assert.equal(currentPosition(state, coffee.at + 50).floor, 'city');
+  assert.ok(state.route.some((entry) => entry.pose === 'coffee-pickup'));
+  assert.ok(state.route.some((entry) => entry.prop === 'coffee'));
+  assert.deepEqual(currentPosition(state, state.route.at(-1).end).point, team[0].position);
+});

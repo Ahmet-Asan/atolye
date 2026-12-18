@@ -11,7 +11,7 @@ const cli = {
 export const providers = {
   codex: { label: 'Codex', login: 'ChatGPT ile giriş', args: ['login'], hint: 'Codex CLI ve ChatGPT hesabı' },
   antigravity: { label: 'Antigravity', login: 'Google ile giriş', args: ['acp', '--login'], hint: 'Antigravity CLI (agy) ve Google hesabı' },
-  claude: { label: 'Claude Code', login: 'Claude Console’u aç', hint: 'Claude Console API anahtarı' },
+  claude: { label: 'Claude Code', login: 'Claude hesabıyla giriş', args: ['auth', 'login'], hint: 'Claude Code CLI ve Claude hesabı' },
 };
 
 export async function providerStatus() {
@@ -24,7 +24,8 @@ export async function providerStatus() {
         await execute(cli[id](), ['login', 'status'], { timeout: 5000 });
         data.ready = true;
       } else if (id === 'claude') {
-        data.ready = Boolean(process.env.ANTHROPIC_API_KEY);
+        const { stdout } = await execute(cli[id](), ['auth', 'status', '--json'], { timeout: 5000 });
+        data.ready = JSON.parse(stdout).loggedIn === true;
       } else {
         data.ready = null;
       }
@@ -35,12 +36,10 @@ export async function providerStatus() {
 
 export async function login(id) {
   if (!Object.hasOwn(providers, id)) throw new Error('Bilinmeyen sağlayıcı.');
-  if (id === 'claude') {
-    await execute('xdg-open', ['https://platform.claude.com/settings/keys'], { timeout: 5000 });
-    return;
-  }
   await execute(cli[id](), ['--version'], { timeout: 5000 });
-  const terminals = [
+  const terminals = process.platform === 'win32' ? [
+    ['wt.exe', [], ['new-tab']],
+  ] : [
     ['xdg-terminal-exec', [], []],
     ['konsole', ['-e'], ['--hold']],
     ['gnome-terminal', ['--'], []],
@@ -72,17 +71,15 @@ export async function openProvider(id, cwd) {
     try { await client.initialize(); } catch (error) { client.close(); throw error; }
     return client;
   }
-  if (id === 'claude' && !process.env.ANTHROPIC_API_KEY) {
-    throw new Error('Claude Code için Atölye’yi ANTHROPIC_API_KEY ile başlatın.');
-  }
   if (!Object.hasOwn(providers, id)) throw new Error('Bilinmeyen sağlayıcı.');
   return {
-    async agent({ cwd: directory, prompt, writable }) {
+    async agent({ cwd: directory, prompt, writable, model }) {
       const args = id === 'claude'
-        ? ['--print', '--bare', '--output-format', 'text', '--setting-sources', '', '--strict-mcp-config',
+        ? ['--print', '--output-format', 'text', '--setting-sources', '', '--strict-mcp-config',
           '--no-session-persistence', '--permission-mode', writable ? 'acceptEdits' : 'plan',
           '--tools', writable ? 'Read,Glob,Grep,Edit,Write' : 'Read,Glob,Grep']
         : ['--no-server', '--sandbox', '--mode', writable ? 'accept-edits' : 'plan', '--disable-slash-commands', '--output-format', 'text', '-p', prompt];
+      if (model) args.push('--model', model);
       const env = { ...process.env };
       if (id === 'claude') {
         delete env.CLAUDECODE;
@@ -119,4 +116,32 @@ export async function openProvider(id, cwd) {
     },
     close() {},
   };
+}
+
+export async function availableModels(id, cwd) {
+  if (!Object.hasOwn(providers, id)) throw new Error('Bilinmeyen sağlayıcı.');
+  if (id === 'claude') {
+    return { source: 'aliases', models: ['sonnet', 'opus', 'haiku'].map((id) => ({ id, label: id })) };
+  }
+  if (id === 'antigravity') {
+    const { stdout } = await execute(cli[id](), ['-p', '/model'], { cwd, timeout: 15_000 });
+    const models = stdout.split(/\r?\n/).flatMap((line) => {
+      const item = line.trim().match(/^(?:[•*\-]\s*)?([\w.-]+-[\w.-]+)\s*(?:\(([^)]+)\))?$/);
+      return item ? [{ id: item[1], label: item[2] || item[1] }] : [];
+    });
+    return { source: 'provider', models };
+  }
+  const client = await openProvider('codex', cwd);
+  try {
+    const models = [];
+    let cursor = null;
+    do {
+      const result = await client.request('model/list', { cursor, limit: 50, includeHidden: false });
+      models.push(...result.data.map((entry) => ({ id: entry.model || entry.id, label: entry.displayName || entry.model || entry.id })));
+      cursor = result.nextCursor;
+    } while (cursor && models.length < 200);
+    return { source: 'provider', models };
+  } finally {
+    client.close();
+  }
 }

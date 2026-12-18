@@ -1,5 +1,17 @@
 # Atölye
 
+Atölye, Git depolarında yapay zekâ ajanlarıyla sohbet etmek ve gerçek iş akışını canlı bir izometrik ofiste izlemek için kullanılan yerel masaüstü uygulamasıdır.
+
+## Yönetici sohbeti
+
+1. **Yönetici sohbeti** görünümünde bir Git deposu seçin ve sağlayıcı CLI hesabınıza bağlanın.
+2. Yönetici modelini seçin veya sağlayıcının varsayılanını kullanın. Codex model listesi App Server'dan gelir. Claude model alanı CLI takma adlarını önerir ve tam kimliği de kabul eder. Antigravity listesi CLI model komutundan alınır.
+3. Yöneticiye bir mesaj gönderin. Yönetici soruları yanıtlayabilir veya mevcut bir çalışanı görevlendirip gerektiğinde yeni bir alt ajan oluşturabilir.
+4. Yazma gerektiren bir planı onaylayın. Alt ajanlar ayrı Git çalışma kopyasında çalışır. Raporları Yöneticiye görünür ve son yanıt sohbete gelir.
+5. Sonraki mesajla devam edin veya **Yeni sohbet** ile başka bir depoya geçin. Sohbet geçmişi ve son çalışma kopyası yerelde kalır.
+
+**Flutter görevi** görünümü örnek Flutter planı, diff, test ve inceleme akışını da içerir. Ajan sağlayıcılarının CLI uygulamaları ayrı kurulur. Atölye, CLI'ın mevcut hesap oturumunu kullanır.
+
 Linux’ta yerel bir Flutter reposu üzerinde çalışan Türkçe, özelleştirilebilir yapay zekâ atölyesi. Bir görev verin, planı inceleyip onaylayın ve aynı ekranda Git diff’ini, Flutter test çıktısını ve inceleyicinin raporunu görün.
 
 ## Başlangıç

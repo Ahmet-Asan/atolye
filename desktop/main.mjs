@@ -29,6 +29,7 @@ if (!app.requestSingleInstanceLock()) {
     process.env.ATOLYE_PORT = '0';
     const user = homedir();
     const localBin = [join(user, '.local', 'bin'), join(user, '.npm-global', 'bin')];
+    if (process.platform === 'linux' && existsSync('/usr/lib/chatgpt/resources/codex')) localBin.push('/usr/lib/chatgpt/resources');
     if (process.platform === 'win32' && process.env.APPDATA) localBin.push(join(process.env.APPDATA, 'npm'));
     process.env.PATH = [process.env.PATH, ...localBin].filter(Boolean).join(delimiter);
     const { ready } = await import('../server/index.mjs');
@@ -39,7 +40,7 @@ if (!app.requestSingleInstanceLock()) {
     };
     ipcMain.handle('project:choose', async (event) => {
       verify(event);
-      const selection = await dialog.showOpenDialog(window, { title: 'Flutter Git deposunu seç', properties: ['openDirectory'] });
+      const selection = await dialog.showOpenDialog(window, { title: 'Git deposunu seç', properties: ['openDirectory'] });
       return selection.filePaths[0] || null;
     });
     ipcMain.handle('project:sample', async (event) => {

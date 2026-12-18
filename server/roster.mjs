@@ -40,7 +40,7 @@ export class OfficeRoster {
       if (person) {
         if (reserved.has(person.id)) continue;
         reserved.add(person.id);
-        assignments.push({ ...person, task: request.task, status: 'queued' });
+        assignments.push({ ...person, task: request.task, write: request.write === true, status: 'queued' });
         continue;
       }
 
@@ -54,7 +54,7 @@ export class OfficeRoster {
         desk: desk.id, design: design?.id, area: request.area || '', room: desk.room, color: '#e8bf78',
       };
       added.push(hire);
-      assignments.push({ ...hire, task: request.task, status: 'queued' });
+      assignments.push({ ...hire, task: request.task, write: request.write === true, status: 'queued' });
     }
     if (added.length) {
       const next = [...this.hires, ...added];

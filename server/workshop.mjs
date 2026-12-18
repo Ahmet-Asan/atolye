@@ -7,7 +7,7 @@ import { openProvider } from './providers.mjs';
 
 const exec = promisify(execFile);
 const options = { timeout: 120_000, maxBuffer: 8 * 1024 * 1024 };
-const git = async (cwd, args) => (await exec('git', [
+export const git = async (cwd, args) => (await exec('git', [
   '-c', 'core.hooksPath=' + (process.platform === 'win32' ? 'NUL' : '/dev/null'), '-c', 'core.fsmonitor=false', ...args,
 ], { cwd, ...options })).stdout;
 const clip = (value, limit) => String(value || '').slice(0, limit).trim();
@@ -48,7 +48,7 @@ function parsePlan(answer, maxSpecialists) {
   return { plan: plan.slice(0, 12), specialists };
 }
 
-async function flutter(cwd) {
+export async function flutter(cwd) {
   const command = process.env.ATOLYE_FLUTTER || 'flutter';
   const windows = process.platform === 'win32';
   if (windows && !/^[a-z0-9_.:\\ /-]+$/i.test(command)) throw new Error('Flutter komutunun Windows yolu geçersiz.');
