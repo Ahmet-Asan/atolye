@@ -18,7 +18,7 @@ Tarayıcıda [yerel Atölye’yi](http://127.0.0.1:4174/) açın. **Örnek göre
 
 `npm run desktop` ile Atölye kendi penceresinde açılır. **Depo seç** düğmesi işletim sisteminin klasör seçicisini açar. Bir Flutter deponuz yoksa **Flutter örneğiyle dene** seçeneği yeni bir örnek repo oluşturur. Sağlayıcı CLI'ı, Git ve Flutter sistemde ayrı kurulur.
 
-Masaüstü paketini kaynak koddan üretmek için `npm run package -- --linux AppImage` çalıştırın. Windows x64 taşınabilir paket hedefi `npm run package -- --win portable`.
+Masaüstü paketini kaynak koddan üretmek için `npm run package -- --linux AppImage` çalıştırın. Windows x64 taşınabilir paket hedefi `npm run package -- --win portable`. Arch tabanlı sistemler için `npm run package:arch` x86-64 `.pkg.tar.zst` paketi üretir. Paketin menü kaydı GNOME ve KDE Plasma için aynı uygulama kimliğini kullanır.
 
 ### Sağlayıcılar
 
@@ -45,7 +45,7 @@ Atölye hesap parolasını, OAuth belirtecini veya API anahtarını kendi veri d
 
 Çalışma kopyaları, son görev ve görünüm ayarları `.atolye/` altında saklanır. `ATOLYE_DATA` ile ayrı veri dizini kullanabilirsiniz. Hizmet yalnızca `127.0.0.1` üzerinde açılır. Varsayılan port `4174`, geçersiz kılmak için `ATOLYE_PORT`.
 
-Birden fazla kalıcı karakter ve masa düzeni için profile isteğe bağlı `office` alanı ekleyebilirsiniz. `office.desks` içindeki her masaya bir kimlik, görüntü yüzdesiyle `marker` ve karakter için `position` verin. `office.staff` içindeki bir karakteri `desk` ile masaya bağlayın. `focus` ve `area` alanları o karakteri yöneticinin görev atayabileceği bir uzman yapar. `passive: true` ile ofiste dolaşan bir karakter tanımlayabilirsiniz. Roller `office.designs` içindeki yerel görsellerle özelleştirilebilir. Yönetici boş masa olduğu sürece yeni uzman oluşturabilir. Kadro yerel veri dizininde saklanır.
+Birden fazla kalıcı karakter ve masa düzeni için profile isteğe bağlı `office` alanı ekleyebilirsiniz. `office.desks` içindeki her masaya bir kimlik, görüntü yüzdesiyle `marker` ve karakter için `position` verin. `office.staff` içindeki bir karakteri `desk` ile masaya bağlayın. `focus` ve `area` alanları o karakteri yöneticinin görev atayabileceği bir uzman yapar. `passive: true` ile ofiste dolaşan bir karakter tanımlayabilirsiniz. Roller `office.designs` içindeki yerel görsellerle özelleştirilebilir. Yönetici boş masa olduğu sürece yeni uzman oluşturabilir. Kadro yerel veri dizininde saklanır. Boştaki ajanlar ofis içinde gezinir. Görev alan ajan masasına döner. Ek odalar tanımlıysa ajanlar molalarında bu odaları da ziyaret eder.
 
 ## English quick start
 

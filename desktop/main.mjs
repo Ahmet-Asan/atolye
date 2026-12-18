@@ -10,6 +10,7 @@ const preset = process.env.ATOLYE_PROFILE ? JSON.parse(readFileSync(process.env.
 const id = /^[a-z0-9.-]+$/i.test(preset.desktopId || '') ? preset.desktopId : 'dev.atolye.workshop';
 const storage = join(app.getPath('appData'), id);
 mkdirSync(storage, { recursive: true });
+if (process.platform === 'linux') app.setDesktopName(id + '.desktop');
 app.setPath('userData', storage);
 if (preset.name) app.setName(preset.name);
 

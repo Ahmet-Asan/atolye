@@ -1,0 +1,26 @@
+pkgname="$ATOLYE_ARCH_PACKAGE"
+pkgver="$ATOLYE_ARCH_VERSION"
+pkgrel=1
+pkgdesc='Yerel yapay zekâ geliştirme atölyesi'
+arch=('x86_64')
+url='https://github.com/Ahmet-Asan/atolye'
+license=('MIT')
+depends=('alsa-lib' 'at-spi2-core' 'cairo' 'dbus' 'expat' 'glib2' 'gtk3'
+  'hicolor-icon-theme' 'libcups' 'libdrm' 'libx11' 'libxcb' 'libxcomposite'
+  'libxdamage' 'libxext' 'libxfixes' 'libxkbcommon' 'libxrandr' 'mesa' 'nspr' 'nss' 'pango')
+optdepends=('git: Flutter Git worktrees and the example project'
+  'xdg-desktop-portal-gnome: native GNOME file picker'
+  'xdg-desktop-portal-kde: native KDE Plasma file picker')
+options=('!strip' '!debug' '!lto')
+
+package() {
+  install -dm755 "$pkgdir/opt/$pkgname" "$pkgdir/usr/bin"
+  cp -a "$ATOLYE_ARCH_APPDIR"/. "$pkgdir/opt/$pkgname/"
+  ln -s "/opt/$pkgname/$pkgname" "$pkgdir/usr/bin/$pkgname"
+
+  install -Dm644 "$startdir/$ATOLYE_ARCH_ID.desktop" "$pkgdir/usr/share/applications/$ATOLYE_ARCH_ID.desktop"
+  if [[ -n "$ATOLYE_ARCH_ICON" ]]; then
+    install -Dm644 "$ATOLYE_ARCH_ICON" "$pkgdir/usr/share/icons/hicolor/256x256/apps/$ATOLYE_ARCH_ID.png"
+  fi
+  install -Dm644 "$ATOLYE_ARCH_LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

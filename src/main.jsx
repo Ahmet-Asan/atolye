@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Music2, ArrowDownRight, ArrowRight, Check, ChevronDown, ClipboardList, Code2, FileText, FolderOpen, FlaskConical, GitBranch, House, List, Maximize, MessageSquare, Minus, Play, Plus, Settings2, Users, X } from 'lucide-react';
+import { currentPosition, homeOf, stepOffice } from './office-life.mjs';
 import './workshop.css';
 
 const running = ['planning', 'specialists', 'implementing', 'testing', 'reviewing'];
@@ -35,7 +36,9 @@ async function api(path, data) {
   return value;
 }
 
-function statusFor(agent, run) {
+function statusFor(agent, run, presence) {
+  const activity = { walking: 'Yürüyor', visiting: 'Molada', mourning: 'Duvarda', 'wall-touch': 'Duvarda', listening: 'Müzik dinliyor' }[presence?.pose];
+  if (activity) return activity;
   if (agent.passive) return 'Ofiste dolaşıyor';
   if (agent.status) return { queued: 'Sırada', working: 'Çalışıyor', done: 'Tamamladı', failed: 'Yarıda' }[agent.status];
   if (agent.id === 'manager' && run?.phase === 'planning') return 'Planlıyor';
@@ -45,13 +48,34 @@ function statusFor(agent, run) {
   return 'Hazır';
 }
 
-function Person({ agent, isWorking, index, onSelect }) {
+function useOfficeLife(people, run, profile) {
+  const state = useRef(new Map());
+  const current = useRef(null);
+  const [presence, setPresence] = useState(new Map());
+  const working = new Set(people.filter((agent) => agent.status === 'working' || activeRoles[run?.phase] === agent.id).map(({ id }) => id));
+  current.current = { people, working, rooms: { board: Boolean(profile?.board?.room), lower: Boolean(profile?.lowerFloor) } };
+  useEffect(() => {
+    const tick = () => {
+      if (document.hidden) return;
+      const now = performance.now();
+      const { people, working, rooms } = current.current;
+      state.current = stepOffice(state.current, people, working, rooms, now);
+      setPresence(new Map([...state.current].map(([id, position]) => [id, currentPosition(position, now)])));
+    };
+    tick();
+    const timer = window.setInterval(tick, 140);
+    return () => window.clearInterval(timer);
+  }, []);
+  return { working, presence };
+}
+
+function Person({ agent, isWorking, presence, index, onSelect }) {
   const [coat, skin, hair] = characters[agent.id] || characters.specialist;
-  const [x, y] = agent.position
-    || ({ manager: [25, 37], developer: [61, 51], reviewer: [65, 87] })[agent.id]
-    || [15 + (index % 3) * 6, 79];
-  return <button type="button" className={`person ${isWorking ? 'working' : 'roaming'}${agent.passive ? ' writer' : ''}`} title={agent.name}
-    aria-label={agent.name + ' kartını aç'} onClick={() => onSelect(agent.id)}
+  const [x, y] = presence?.point || homeOf(agent, index);
+  const pose = presence?.pose || 'resting';
+  const motion = isWorking && pose === 'resting' ? 'working' : pose;
+  return <button type="button" className={`person ${motion}`} title={agent.name}
+    data-pose={motion} aria-label={agent.name + ' kartını aç'} onClick={() => onSelect(agent.id)}
     style={{ left: x + '%', top: y + '%', '--coat': coat, '--skin': skin, '--hair': hair, '--beat': index * -.55 + 's' }}>
     <span className="person-shadow" />
     <span className="person-body" aria-hidden="true">
@@ -61,24 +85,50 @@ function Person({ agent, isWorking, index, onSelect }) {
         {agent.avatar ? <img className="person-portrait" src={agent.avatar} alt="" draggable="false" /> : <i className="person-head" />}
       </>}
     </span>
+    {pose === 'mourning' && <span className="person-tear" aria-hidden="true" />}
+    {pose === 'listening' && <Music2 className="person-note" size={13} aria-hidden="true" />}
   </button>;
 }
 
-function Office({ profile, agents, run, selected, onSelect, onBoard, noteCount, onWelcome, latest, floor, onFloor, expanded, onExpand }) {
+function Office({ profile, agents, run, selected, onSelect, onBoard, noteCount, onWelcome, latest, floor, onFloor, expanded, onExpand, dialogOpen, onSymbol }) {
   const [zoom, setZoom] = useState(1);
   const map = useRef(null);
+  const ambient = useRef(null);
+  const [musicOn, setMusicOn] = useState(false);
+  const [musicError, setMusicError] = useState(false);
   const guests = (profile?.officeGuests || []).flatMap((seat, index) => {
     const member = profile.members.find(({ url }) => url === seat.member);
     return member ? [{ ...member, id: `guest-${index}`, position: seat.position, room: seat.room, color: '#eab180', teamMember: true }] : [];
   });
   const people = [...agents, ...guests];
   const chosen = people.find(({ id }) => id === selected);
+  const { working, presence } = useOfficeLife(people, run, profile);
+  const roomCount = (zone) => [...presence.values()].filter((person) => person.floor === zone).length;
+  const song = profile?.welcome?.ambient && (profile.tracks?.welcome
+    ? { title: profile.welcome.media.title, file: `/api/tracks/welcome?v=${profile.tracks.welcome}` }
+    : profile.welcome.ambient);
+  const ambientPlaying = musicOn && floor === 'lower' && !dialogOpen;
+  useEffect(() => {
+    const audio = ambient.current;
+    if (!audio) return;
+    if (ambientPlaying) {
+      audio.volume = 0.28;
+      audio.play().catch((error) => { if (error.name !== 'AbortError') setMusicError(true); });
+    } else {
+      audio.pause();
+    }
+  }, [ambientPlaying, song?.file]);
   const reset = () => { setZoom(1); map.current.scrollTo(0, 0); };
   const switchFloor = (target) => {
     reset();
     onSelect(null);
     onFloor(target);
   };
+  useEffect(() => {
+    setZoom(1);
+    map.current?.scrollTo(0, 0);
+  }, [floor]);
+
   const room = floor === 'lower' ? profile.lowerFloor : floor === 'board' ? profile.board.room : null;
   const showBoard = profile?.board && floor === (profile.board.room ? 'board' : 'upper');
   return <section className="office" aria-label="Atölye haritası">
@@ -98,8 +148,6 @@ function Office({ profile, agents, run, selected, onSelect, onBoard, noteCount, 
               {desk.id}
             </button>;
           })}
-          {people.map((agent, index) => <Person key={agent.id} agent={agent} index={index}
-            isWorking={agent.status === 'working' || activeRoles[run?.phase] === agent.id} onSelect={onSelect} />)}
           {rooms.map((room) => <div key={room.name} className="station" style={{ left: `${room.x}%`, top: `${room.y}%` }}>
             {!profile?.office && agents.filter((agent) => agent.room === room.name).map((agent) =>
               <button className={`pin ${selected === agent.id ? 'selected' : ''}`} key={agent.id} style={{ '--role': agent.color }}
@@ -110,8 +158,14 @@ function Office({ profile, agents, run, selected, onSelect, onBoard, noteCount, 
             <span className="room-name">{room.name}</span>
           </div>)}
         </>}
+        {people.map((agent, index) => {
+          const location = presence.get(agent.id);
+          return (location?.floor || 'upper') === floor && <Person key={agent.id} agent={agent} index={index}
+            presence={location} isWorking={working.has(agent.id)} onSelect={onSelect} />;
+        })}
         {showBoard && <div className={`station note-station${floor === 'board' ? ' room-wall' : ''}`} style={{ left: `${profile.board.x}%`, top: `${profile.board.y}%` }}>
           <button className="note-wall" onClick={onBoard} aria-label={profile.board.title}>
+            {profile.board.symbol && profile.wallSymbol && <i className="wall-symbol" role="img" aria-label="Davut Yıldızı">✡︎</i>}
             <span>{profile.board.title}</span>{noteCount > 0 && <b aria-label={noteCount + ' açık not'}>{noteCount}</b>}
           </button>
         </div>}
@@ -121,14 +175,29 @@ function Office({ profile, agents, run, selected, onSelect, onBoard, noteCount, 
         </div>}
       </div>
     </div>
+    {song?.file && <audio ref={ambient} src={song.file} preload="none" loop />}
     {(profile?.lowerFloor || profile?.board?.room) && <nav className="floor-controls" aria-label="Ofis odaları">
       <button type="button" aria-pressed={floor === 'upper'} onClick={() => switchFloor('upper')}>Üst kat</button>
-      {profile.lowerFloor && <button type="button" aria-pressed={floor === 'lower'} onClick={() => switchFloor('lower')}>{profile.lowerFloor.name}</button>}
-      {profile.board?.room && <button type="button" aria-pressed={floor === 'board'} onClick={() => switchFloor('board')}>{profile.board.room.name}</button>}
+      {profile.lowerFloor && <button type="button" aria-pressed={floor === 'lower'} onClick={() => switchFloor('lower')}>{profile.lowerFloor.name}{roomCount('lower') > 0 && <small>{roomCount('lower')}</small>}</button>}
+      {profile.board?.room && <button type="button" aria-pressed={floor === 'board'} onClick={() => switchFloor('board')}>{profile.board.room.name}{roomCount('board') > 0 && <small>{roomCount('board')}</small>}</button>}
     </nav>}
     {floor === 'upper' && profile?.office && <p className="desk-count" aria-label="Masa doluluğu">
       {profile.office.desks.length - profile.office.emptyDesks.length}/{profile.office.desks.length} masa dolu
     </p>}
+    {floor === 'board' && profile.board.symbol && <button type="button" className="room-option" aria-pressed={profile.wallSymbol}
+      onClick={onSymbol} aria-label="Davut Yıldızı'nı göster">{profile.wallSymbol ? 'Yıldızı gizle' : 'Yıldızı göster'}</button>}
+    {floor === 'lower' && song && <div className="room-option room-audio">
+      <button type="button" aria-pressed={musicOn && !musicError} title={song.title} onClick={() => {
+        setMusicError(false);
+        if (musicOn && !musicError) { setMusicOn(false); return; }
+        if (ambient.current) {
+          ambient.current.volume = 0.28;
+          ambient.current.play().catch(() => setMusicError(true));
+        }
+        setMusicOn(true);
+      }}><Music2 size={15} /> {musicOn && !musicError ? 'Müziği durdur' : 'Salon müziğini aç'}</button>
+      {musicError && <small role="status">Ses başlatılamadı.</small>}
+    </div>}
     <div className="map-controls">
       <button title="Yakınlaştır" aria-label="Yakınlaştır" onClick={() => setZoom((z) => Math.min(z + 0.25, 2.25))}><Plus size={16} /></button>
       <button title="Uzaklaştır" aria-label="Uzaklaştır" onClick={() => setZoom((z) => Math.max(z - 0.25, 1))}><Minus size={16} /></button>
@@ -139,7 +208,7 @@ function Office({ profile, agents, run, selected, onSelect, onBoard, noteCount, 
     {chosen && <div className="agent-detail" style={{ '--role': chosen.color }}>
       <button className="icon close" aria-label="Ajan kartını kapat" onClick={() => onSelect(null)}><X size={17} /></button>
       <div className="agent-name">{chosen.avatar && <img src={chosen.avatar} alt="" />}<strong>{chosen.name}</strong></div>
-      <p><i />{chosen.teamMember ? chosen.role : statusFor(chosen, run)} <span>· {chosen.desk ? `Masa ${chosen.desk}` : chosen.room}</span></p>
+      <p><i />{chosen.teamMember ? chosen.role : statusFor(chosen, run, presence.get(chosen.id))} <span>· {chosen.desk ? `Masa ${chosen.desk}` : chosen.room}</span></p>
       {chosen.role && !chosen.teamMember && <small>{chosen.role}</small>}
       {chosen.task && <small>{chosen.task}</small>}
       {chosen.report && <details><summary>Uzman görüşü</summary><pre>{chosen.report}</pre></details>}
@@ -447,10 +516,11 @@ function App() {
       {error && !dialog && <p role="alert" className="alert">{error}</p>}
       <div className={`workspace${profile?.wideOffice ? ' wide-office' : ''}${expanded ? ' expanded' : ''}`}>
         <div className="workspace-left">
-          <Office key={floor} profile={profile} agents={agents} run={run} selected={selected} onSelect={setSelected}
+          <Office profile={profile} agents={agents} run={run} selected={selected} onSelect={setSelected}
             onBoard={() => setDialog('board')} noteCount={state?.notes.filter((note) => !note.resolved).length || 0}
             onWelcome={() => setDialog('welcome')} latest={state?.ceremonies[0]} floor={floor} onFloor={setFloor}
-            expanded={expanded} onExpand={() => setExpanded((value) => !value)} />
+            expanded={expanded} onExpand={() => setExpanded((value) => !value)} dialogOpen={Boolean(dialog)}
+            onSymbol={() => action('wall/symbol', { visible: !profile.wallSymbol })} />
           <Progress phase={run?.phase} />
           <Timeline events={run?.events || []} names={names} />
         </div>

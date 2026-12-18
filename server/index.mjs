@@ -12,7 +12,7 @@ const dist = join(root, 'dist');
 const profilePath = process.env.ATOLYE_PROFILE ? resolve(process.env.ATOLYE_PROFILE) : null;
 const preset = profilePath ? JSON.parse(readFileSync(profilePath, 'utf8')) : {};
 const trackSlots = Object.fromEntries(['board', 'welcome'].filter((id) => preset[id]?.media?.title).map((id) => [id, preset[id].media]));
-const mediaPolicy = Object.keys(trackSlots).length ? "; media-src 'self'" : '';
+const mediaPolicy = (Object.keys(trackSlots).length || preset.welcome?.ambient) ? "; media-src 'self'" : '';
 const maxTrackSize = 40 * 1024 * 1024;
 const workshop = new Workshop(
   process.env.ATOLYE_DATA || join(process.cwd(), '.atolye', basename(profilePath || 'public', '.json')),
@@ -64,6 +64,7 @@ function profile() {
   });
   return {
     ...defaults, ...appearance,
+    wallSymbol: Boolean(preset.board?.symbol && (appearance.wallSymbol ?? true)),
     tracks: Object.fromEntries(Object.keys(trackSlots).map((id) => {
       const file = currentTrack(id);
       return [id, existsSync(file) ? statSync(file).mtimeMs : null];
@@ -221,10 +222,16 @@ async function route(request, response) {
           ? input.design : appearance.agents?.[agent.id]?.design || agent.design;
         return [agent.id, { name, design }];
       }));
-      appearance = { name, accent, agents };
+      appearance = { ...appearance, name, accent, agents };
       persist(appearanceFile, appearance);
       return json(response, profile());
     }
+    case '/api/wall/symbol':
+      if (!preset.board?.symbol) return json(response, { error: 'Duvar işareti bulunamadı.' }, 404);
+      if (typeof data.visible !== 'boolean') return json(response, { error: 'Geçersiz görünürlük değeri.' }, 400);
+      appearance = { ...appearance, wallSymbol: data.visible };
+      persist(appearanceFile, appearance);
+      return json(response, { visible: appearance.wallSymbol });
     case '/api/notes': {
       if (!preset.board) return json(response, { error: 'Not alanı bulunamadı.' }, 404);
       const note = text(data.note, 2000);
