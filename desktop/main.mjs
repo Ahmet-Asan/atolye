@@ -1,8 +1,17 @@
 import { app, BrowserWindow, dialog, ipcMain } from 'electron';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join, delimiter } from 'node:path';
 import { homedir } from 'node:os';
 import { createExample } from '../scripts/example.mjs';
+
+const bundled = join(process.resourcesPath, 'profile', 'profile.json');
+if (existsSync(bundled)) process.env.ATOLYE_PROFILE ??= bundled;
+const preset = process.env.ATOLYE_PROFILE ? JSON.parse(readFileSync(process.env.ATOLYE_PROFILE, 'utf8')) : {};
+const id = /^[a-z0-9.-]+$/i.test(preset.desktopId || '') ? preset.desktopId : 'dev.atolye.workshop';
+const storage = join(app.getPath('appData'), id);
+mkdirSync(storage, { recursive: true });
+app.setPath('userData', storage);
+if (preset.name) app.setName(preset.name);
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -15,8 +24,6 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   const open = async () => {
-    const bundled = join(process.resourcesPath, 'profile', 'profile.json');
-    if (existsSync(bundled)) process.env.ATOLYE_PROFILE ??= bundled;
     process.env.ATOLYE_DATA ??= join(app.getPath('userData'), 'workspace');
     process.env.ATOLYE_PORT = '0';
     const user = homedir();
