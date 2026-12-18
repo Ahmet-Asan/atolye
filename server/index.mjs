@@ -27,7 +27,7 @@ const appearanceFile = join(workshop.data, 'appearance.json');
 const boardFile = join(workshop.data, 'notes.json');
 const ceremonyFile = join(workshop.data, 'welcomes.json');
 const load = (file, fallback) => existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : fallback;
-const defaults = { name: 'Atölye', team: '', accent: '#a3ebbb', agents: {}, members: [], city: terrace, square: townSquare, ...preset };
+const defaults = { name: 'Atölye', team: '', accent: '#a3ebbb', agents: {}, members: [], city: terrace, square: townSquare, motionLibrary: '/motions.json', ...preset };
 const primary = baseline.map((agent) => ({ ...agent, ...(!preset.office && defaultSeats[agent.id]), ...defaults.agents[agent.id] }));
 const roster = new OfficeRoster(preset.office || defaultOffice, join(workshop.data, 'office.json'), primary);
 let appearance = load(appearanceFile, {});
@@ -102,7 +102,7 @@ async function payload(request) {
 }
 
 const types = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.html': 'text/html; charset=utf-8', '.json': 'application/json; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.mp3': 'audio/mpeg', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2',
 };
 
@@ -196,6 +196,8 @@ async function route(request, response) {
     if (path.startsWith('/profile/') && profilePath && /^\/profile\/[a-z\d-]+\.(jpg|png|webp|svg|mp3)$/i.test(path)) {
       return staticFile(response, join(dirname(profilePath), 'assets', basename(path)));
     }
+    if (path === '/profile/motions.json' && profilePath) return staticFile(response, join(dirname(profilePath), 'assets', 'motions.json'));
+    if (path === '/motions.json') return staticFile(response, join(dist, 'motions.json'));
     if (path === '/') return staticFile(response, join(dist, 'index.html'));
     if (/^\/(?:assets\/)?[a-z\d_.-]+\.(?:js|css|webp|png|svg|woff2)$/i.test(path)) return staticFile(response, join(dist, path));
     return json(response, { error: 'Sayfa bulunamadı.' }, 404);

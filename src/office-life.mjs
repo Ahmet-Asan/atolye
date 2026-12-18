@@ -66,13 +66,13 @@ const onUpper = (points) => points.map((point) => ({ floor: 'upper', point, pose
 const poseAt = (floor, point, pose, duration) => ({ floor, point, pose, duration });
 const walkTo = (floor, point) => ({ floor, point, pose: 'walking' });
 
-function trip(home, exit, floor, index, start, random) {
+function trip(home, exit, floor, index, start, random, target) {
   if (floor === 'square') {
     const route = officeRoute(exit, 'stairs');
-    const bench = [square.bench[0] + (index % 3) * 3, square.bench[1] + index % 2 * 2];
+    const bench = target === 'fountain' ? [59, 59] : [square.bench[0] + (index % 3) * 3, square.bench[1] + index % 2 * 2];
     return timeline({ floor: 'upper', point: home }, [
       ...onUpper(route), walkTo(floor, square.door), walkTo(floor, square.plaza), walkTo(floor, bench),
-      poseAt(floor, bench, 'square-rest', 6200), walkTo(floor, square.plaza), walkTo(floor, square.door),
+      poseAt(floor, bench, target === 'fountain' ? 'visiting' : 'square-rest', 6200), walkTo(floor, square.plaza), walkTo(floor, square.door),
       ...onUpper([...route].reverse()), ...onUpper([home]),
     ], start);
   }
@@ -80,11 +80,12 @@ function trip(home, exit, floor, index, start, random) {
     const route = officeRoute(exit, 'stairs');
     const balcony = [city.balcony[0] + (index % 3) * 3, city.balcony[1] + index % 2 * 2];
     return timeline({ floor: 'upper', point: home }, [
-      ...onUpper(route), walkTo(floor, city.door), walkTo(floor, city.plaza), walkTo(floor, city.counter),
-      poseAt(floor, city.counter, 'coffee-pickup', 1500), walkTo(floor, city.plaza),
-      { ...walkTo(floor, [70, 60]), prop: 'coffee' },
-      { ...walkTo(floor, balcony), prop: 'coffee' },
-      poseAt(floor, balcony, 'coffee-drink', 4800),
+      ...onUpper(route), walkTo(floor, city.door), walkTo(floor, city.plaza),
+      ...(target === 'balcony' ? [] : [walkTo(floor, city.counter),
+        poseAt(floor, city.counter, 'coffee-pickup', 1500), walkTo(floor, city.plaza)]),
+      { ...walkTo(floor, [70, 60]), prop: target === 'balcony' ? undefined : 'coffee' },
+      { ...walkTo(floor, balcony), prop: target === 'balcony' ? undefined : 'coffee' },
+      poseAt(floor, balcony, target === 'balcony' ? 'visiting' : 'coffee-drink', 4800),
       walkTo(floor, city.plaza), walkTo(floor, city.door), ...onUpper([...route].reverse()), ...onUpper([home]),
     ], start);
   }
@@ -130,7 +131,7 @@ export function currentPosition(state, now) {
   };
 }
 
-export function stepOffice(previous, people, working, rooms, now, random = Math.random) {
+export function stepOffice(previous, people, working, rooms, now, random = Math.random, errands = new Map()) {
   const next = new Map();
   const floorCount = { board: 0, lower: 0, city: 0, square: 0 };
   const manager = people.find(({ id }) => id === 'manager');
@@ -157,6 +158,7 @@ export function stepOffice(previous, people, working, rooms, now, random = Math.
       : 'stairs';
     const seat = ['chair-pull', 'sitting-down', 'chair-slide'].map((pose, i) => poseAt('upper', home, pose, [520, 460, 420][i]));
     const moving = now < (state.route.at(-1)?.end || 0);
+    const requested = errands.get(person.id);
     const freshReport = person.reportId && state.lastReport !== person.reportId;
     if (working.has(person.id)) {
       if (!state.returning) {
@@ -168,7 +170,16 @@ export function stepOffice(previous, people, working, rooms, now, random = Math.
       const route = timeline(from, [...stand, ...toUpper, ...onUpper(officeRoute(origin, 'management')),
         walkTo('upper', meeting), poseAt('upper', meeting, 'reporting', 2800),
         ...onUpper(officeRoute('management', exit)), walkTo('upper', home)], now);
-      state = { home, exit, route, lastReport: person.reportId, nextAt: route.at(-1).end + 2400 };
+      state = { home, exit, route, reporting: true, lastReport: person.reportId, nextAt: route.at(-1).end + 2400 };
+    } else if (requested && !(state.reporting && moving) && state.lastErrand !== requested.id && rooms[requested.floor]) {
+      const returnHome = [...toUpper, ...onUpper(officeRoute(origin, exit)), walkTo('upper', home)];
+      const visit = trip(home, exit, requested.floor, index, now, random, requested.target);
+      const localStart = visit.findIndex((entry) => entry.floor === from.floor);
+      const route = timeline(from, localStart >= 0 && from.floor === requested.floor
+        ? visit.slice(localStart + 1) : [...returnHome, ...visit], now);
+      state = { ...state, home, exit, route, returning: false, reporting: false, visit: requested.floor,
+        lastErrand: requested.id, nextAt: route.at(-1).end + 5500 };
+      errands.delete(person.id);
     } else if (state.returning && !moving) {
       state = { ...state, returning: false, route: timeline(from, [poseAt('upper', home, 'standing-up', 720)], now),
         nextAt: now + 4500 + index * 700 };

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Music2, ArrowDownRight, ArrowRight, Check, ChevronDown, ClipboardList, Code2, FileText, FolderOpen, FlaskConical, GitBranch, House, List, Maximize, MessageSquare, Minus, Play, Plus, Settings2, Users, X } from 'lucide-react';
+import { createMotionBank, poseRate, readPose } from './rig-motion.mjs';
 import { ManagerChat } from './ManagerChat.jsx';
 import { currentPosition, homeOf, stepOffice } from './office-life.mjs';
 import './workshop.css';
@@ -54,6 +55,8 @@ function statusFor(agent, run, presence) {
 function useOfficeLife(people, run, profile) {
   const state = useRef(new Map());
   const current = useRef(null);
+  const errands = useRef(new Map());
+  const [clock, setClock] = useState(0);
   const [presence, setPresence] = useState(new Map());
   const working = new Set(people.filter((agent) => agent.status === 'working' || activeRoles[run?.phase] === agent.id).map(({ id }) => id));
   current.current = { people, working, rooms: { board: Boolean(profile?.board?.room), lower: Boolean(profile?.lowerFloor), city: Boolean(profile?.city), square: Boolean(profile?.square) } };
@@ -62,37 +65,65 @@ function useOfficeLife(people, run, profile) {
       if (document.hidden) return;
       const now = performance.now();
       const { people, working, rooms } = current.current;
-      state.current = stepOffice(state.current, people, working, rooms, now);
+      state.current = stepOffice(state.current, people, working, rooms, now, Math.random, errands.current);
+      setClock(Math.floor(now * poseRate / 1000));
       setPresence(new Map([...state.current].map(([id, position]) => [id, currentPosition(position, now)])));
     };
     tick();
-    const timer = window.setInterval(tick, 140);
+    const timer = window.setInterval(tick, 1000 / poseRate);
     return () => window.clearInterval(timer);
   }, []);
-  return { working, presence };
+  return { working, presence, clock, requestVisit(agent, floor, target) {
+    errands.current.set(agent, { id: crypto.randomUUID(), floor, target });
+  } };
 }
 
 // Feet anchor the character in the same depth order as the scenery.
 const depthAt = (y) => 1 + Math.round(y * 2);
 
-const bodyParts = ['whole', 'torso', 'left-foot', 'right-foot'];
+const bodyParts = ['torso', 'head', 'left-arm', 'right-arm', 'left-foot', 'right-foot'];
 const chairPoses = new Set(['chair-pull', 'sitting-down', 'chair-slide', 'working', 'standing-up', 'writing']);
+const fallbackBank = createMotionBank();
 
-function Person({ agent, isWorking, presence, index, onSelect }) {
+function useMotionLibrary(url) {
+  const [library, setLibrary] = useState({});
+  useEffect(() => {
+    if (!url) return;
+    const controller = new AbortController();
+    fetch(url, { signal: controller.signal }).then((response) => response.ok ? response.json() : {}).then(setLibrary).catch(() => {});
+    return () => controller.abort();
+  }, [url]);
+  return library;
+}
+
+function motionStyle(bank, pose, frameIndex, reduced) {
+  const [x, y, tilt, height, head, leftLeg, rightLeg, leftArm, rightArm, chairX, chairY, itemY] = readPose(bank, pose, frameIndex, reduced);
+  const { neck, hip, shoulder } = bank.anatomy;
+  return {
+    '--rig-x': x + '%', '--rig-y': y + '%', '--rig-tilt': tilt + 'deg', '--rig-scale': height / 100,
+    '--rig-head': head + 'deg', '--rig-left-leg': leftLeg + 'deg', '--rig-right-leg': rightLeg + 'deg',
+    '--rig-left-arm': leftArm + 'deg', '--rig-right-arm': rightArm + 'deg', '--rig-chair-x': (18 + chairX) + '%',
+    '--rig-chair-y': chairY + '%', '--rig-item-y': itemY + '%',
+    '--rig-neck': neck + '%', '--rig-hip': hip + '%', '--rig-shoulder': shoulder + '%',
+  };
+}
+
+function Person({ agent, isWorking, presence, index, onSelect, library, clock, reduced }) {
   const [coat, skin, hair] = characters[agent.id] || characters.specialist;
   const [x, y] = presence?.point || homeOf(agent, index);
   const pose = presence?.pose || 'resting';
   const motion = isWorking && pose === 'resting' ? 'working' : pose;
-  const palette = agent.motion || {};
+  const animation = useRef({ pose: motion, at: clock });
+  if (animation.current.pose !== motion) animation.current = { pose: motion, at: clock };
+  const bank = library[agent.design] || fallbackBank;
+  const frameIndex = Math.max(0, clock - animation.current.at);
+  const rig = motionStyle(bank, motion, frameIndex, reduced);
   const hasChair = chairPoses.has(motion);
   const cups = presence?.prop === 'coffee' || ['coffee-pickup', 'coffee-drink'].includes(motion);
-  return <button type="button" className={`person ${motion}`} title={agent.name}
-    data-pose={motion} aria-label={agent.name + ' kartını aç'} onClick={() => onSelect(agent.id)}
-    style={{ left: x + '%', top: y + '%', '--coat': agent.coat || coat, '--skin': skin, '--hair': hair, '--beat': index * -.55 + 's', zIndex: depthAt(y),
-      '--perspective': 0.76 + y * 0.0032, '--facing': presence?.facing || 1,
-      '--stride': (palette.stride || .48) + 's', '--work-beat': (palette.work || .55) + 's',
-      '--seat-height': (palette.seat || 24) + '%', '--seat-shift': (palette.reach || 12) + '%'
- }}>
+  return <button type="button" className={`person rig ${motion}`} title={agent.name}
+    data-pose={motion} data-frame={frameIndex} aria-label={agent.name + ' kartını aç'} onClick={() => onSelect(agent.id)}
+    style={{ left: x + '%', top: y + '%', '--coat': agent.coat || coat, '--skin': skin, '--hair': hair,
+      zIndex: depthAt(y), '--perspective': 0.74 + y * 0.0035, '--facing': presence?.facing || 1, ...rig }}>
     <span className="person-shadow" />
     {hasChair && <span className="agent-chair" aria-hidden="true"><i /><i /></span>}
     <span className="person-body" aria-hidden="true">
@@ -105,7 +136,6 @@ function Person({ agent, isWorking, presence, index, onSelect }) {
         {agent.avatar ? <img className="person-portrait" src={agent.avatar} alt="" draggable="false" /> : <i className="person-head" />}
       </>}
     </span>
-    {motion === 'working' && <span className="agent-terminal" aria-hidden="true"><i /><i /><i /></span>}
     {cups && <span className="agent-cup" aria-hidden="true"><i /></span>}
     {['reporting', 'writing'].includes(pose) && <span className="agent-paper" aria-hidden="true" />}
     {pose === 'mourning' && <span className="person-tear" aria-hidden="true" />}
@@ -132,7 +162,23 @@ function Office({ profile, agents, run, selected, onSelect, onBoard, noteCount, 
   });
   const people = [...agents, ...guests];
   const chosen = people.find(({ id }) => id === selected);
-  const { working, presence } = useOfficeLife(people, run, profile);
+  const { working, presence, clock, requestVisit } = useOfficeLife(people, run, profile);
+  const library = useMotionLibrary(profile?.motionLibrary);
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const [inspectedDesk, setInspectedDesk] = useState(null);
+  const [visitNotice, setVisitNotice] = useState('');
+  const visit = (spot) => {
+    const available = people.filter((person) => !working.has(person.id) && person.status !== 'queued');
+    const person = available.find(({ id }) => id === selected)
+      || available.find(({ id }) => presence.get(id)?.floor === floor)
+      || available[0];
+    if (!person) {
+      setVisitNotice('Şu anda mola için müsait ajan yok.');
+      return;
+    }
+    requestVisit(person.id, floor, spot.id);
+    setVisitNotice(person.name + ' · ' + spot.label);
+  };
   const roomCount = (zone) => [...presence.values()].filter((person) => person.floor === zone).length;
   const song = profile?.welcome?.ambient && (profile.tracks?.welcome
     ? { title: profile.welcome.media.title, file: `/api/tracks/welcome?v=${profile.tracks.welcome}` }
@@ -151,6 +197,8 @@ function Office({ profile, agents, run, selected, onSelect, onBoard, noteCount, 
   const reset = () => { setZoom(1); map.current.scrollTo(0, 0); };
   const switchFloor = (target) => {
     reset();
+    setInspectedDesk(null);
+    setVisitNotice('');
     onSelect(null);
     onFloor(target);
   };
@@ -162,6 +210,9 @@ function Office({ profile, agents, run, selected, onSelect, onBoard, noteCount, 
   const room = floor === 'lower' ? profile.lowerFloor : floor === 'board' ? profile.board.room : floor === 'city' ? profile.city : floor === 'square' ? profile.square : null;
   const scene = room?.image || profile?.officeImage || '/atelier.webp';
   const foreground = room?.foreground || (floor === 'upper' && !profile?.officeImage ? officeForeground : []);
+  const polygon = (points) => `polygon(${points.map(([x, y]) => `${x}% ${y}%`).join(',')})`;
+  const deskInView = profile?.office?.desks.find(({ id }) => id === inspectedDesk);
+  const deskAgent = people.find((agent) => agent.desk === inspectedDesk);
   const showBoard = profile?.board && floor === (profile.board.room ? 'board' : 'upper');
   return <section className="office" aria-label="Atölye haritası">
     <div className="map" ref={map}>
@@ -170,18 +221,26 @@ function Office({ profile, agents, run, selected, onSelect, onBoard, noteCount, 
           alt={room?.alt || 'Yönetim odası, planlama bölümü, geliştirme masaları ve test laboratuvarı olan izometrik ofis'} draggable="false" />
         {foreground.map(({ points, depth }, index) => <img key={index} className="scene foreground"
           src={scene} alt="" aria-hidden="true" draggable="false"
-          style={{ clipPath: `polygon(${points.map(([x, y]) => `${x}% ${y}%`).join(',')})`, zIndex: depthAt(depth) }} />)}
+          style={{ clipPath: polygon(points), zIndex: depthAt(depth) }} />)}
         {floor === 'upper' && <>
           {profile?.office?.desks.map((desk) => {
             const person = people.find((agent) => agent.desk === desk.id);
-            return <button type="button" key={desk.id}
-              className={`desk-marker${person ? ' occupied' : ''}`}
-              style={{ left: desk.marker[0] + '%', top: desk.marker[1] + '%' }}
-              title={person ? `Masa ${desk.id} · ${person.name}` : `Masa ${desk.id} · Boş`}
-              aria-label={person ? `Masa ${desk.id}, ${person.name}` : `Masa ${desk.id}, boş`}
-              onClick={person ? () => onSelect(person.id) : undefined} disabled={!person}>
-              {desk.id}
-            </button>;
+            const pose = person && presence.get(person.id)?.pose;
+            const atDesk = Boolean(person && working.has(person.id) && ['resting', 'sitting-down', 'chair-slide'].includes(pose));
+            return <React.Fragment key={desk.id}>
+              {desk.surface && atDesk && <img className="scene foreground desk-surface" src={scene} alt="" aria-hidden="true" draggable="false"
+                style={{ clipPath: polygon(desk.surface.points), zIndex: depthAt(desk.surface.depth) }} />}
+              {desk.surface?.kind === 'screen' && atDesk && <i className="desk-screen-light" aria-hidden="true"
+                style={{ left: desk.marker[0] + '%', top: desk.marker[1] + '%', zIndex: depthAt(desk.surface.depth) }} />}
+              <button type="button" className={`desk-marker${person ? ' occupied' : ''}`}
+                style={{ left: desk.marker[0] + '%', top: desk.marker[1] + '%' }}
+                title={person ? `Masa ${desk.id} · ${person.name}` : `Masa ${desk.id} · Boş`}
+                aria-label={person ? `Masa ${desk.id}, ${person.name}` : `Masa ${desk.id}, boş`}
+                aria-pressed={inspectedDesk === desk.id}
+                onClick={() => { setInspectedDesk(desk.id); onSelect(person?.id || null); }}>
+                {desk.id}
+              </button>
+            </React.Fragment>;
           })}
           {rooms.map((room) => <div key={room.name} className="station" style={{ left: `${room.x}%`, top: `${room.y}%` }}>
             {!profile?.office && agents.filter((agent) => agent.room === room.name).map((agent) =>
@@ -196,8 +255,12 @@ function Office({ profile, agents, run, selected, onSelect, onBoard, noteCount, 
         {people.map((agent, index) => {
           const location = presence.get(agent.id);
           return (location?.floor || 'upper') === floor && <Person key={agent.id} agent={agent} index={index}
-            presence={location} isWorking={working.has(agent.id)} onSelect={onSelect} />;
+            presence={location} isWorking={working.has(agent.id)} onSelect={onSelect} library={library} clock={clock} reduced={reduced} />;
         })}
+        {room?.hotspots?.map((spot) => <button type="button" key={spot.id} className="scene-hotspot" title={spot.label}
+          aria-label={spot.label} onClick={() => visit(spot)} style={{ left: spot.point[0] + '%', top: spot.point[1] + '%' }}>
+          <span>{spot.label}</span>
+        </button>)}
         {showBoard && <div className={`station note-station${floor === 'board' ? ' room-wall' : ''}`} style={{ left: `${profile.board.x}%`, top: `${profile.board.y}%` }}>
           <button className="note-wall" onClick={onBoard} aria-label={profile.board.title}>
             {profile.board.symbol && profile.wallSymbol && <i className="wall-symbol" role="img" aria-label="Davut Yıldızı">✡︎</i>}
@@ -242,6 +305,11 @@ function Office({ profile, agents, run, selected, onSelect, onBoard, noteCount, 
       {profile?.wideOffice && <button title={expanded ? 'Ofis görünümünü küçült' : 'Ofis görünümünü büyüt'}
         aria-label={expanded ? 'Ofis görünümünü küçült' : 'Ofis görünümünü büyüt'} aria-pressed={expanded} onClick={onExpand}><Maximize size={15} /></button>}
     </div>
+    {visitNotice && <p role="status" className="visit-notice">{visitNotice}</p>}
+    {deskInView && !deskAgent && floor === 'upper' && <div className="agent-detail">
+      <button className="icon close" aria-label="Masa kartını kapat" onClick={() => setInspectedDesk(null)}><X size={17} /></button>
+      <strong>Masa {deskInView.id}</strong><p>{deskInView.room} · Boş</p>
+    </div>}
     {chosen && <div className="agent-detail" style={{ '--role': chosen.color }}>
       <button className="icon close" aria-label="Ajan kartını kapat" onClick={() => onSelect(null)}><X size={17} /></button>
       <div className="agent-name">{chosen.avatar && <img src={chosen.avatar} alt="" />}<strong>{chosen.name}</strong></div>

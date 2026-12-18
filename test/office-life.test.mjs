@@ -51,3 +51,12 @@ test('şehir molasında fincan alınır ve balkonda kahve içilir', () => {
   assert.ok(state.route.some((entry) => entry.prop === 'coffee'));
   assert.deepEqual(currentPosition(state, state.route.at(-1).end).point, team[0].position);
 });
+
+test('etkileşimli şehir noktasına verilen mola emri gerçek görev sırasında bekler', () => {
+  const requests = new Map([['test', { id: 'visit', floor: 'square', target: 'fountain' }]]);
+  const active = stepOffice(positions(), team, new Set(['test']), { square: true }, 30, () => .4, requests);
+  assert.ok(requests.has('test'));
+  const next = stepOffice(active, team, new Set(), { square: true }, 2000, () => .4, requests).get('test');
+  assert.equal(requests.size, 0);
+  assert.ok(next.route.some(({ floor, pose }) => floor === 'square' && pose === 'visiting'));
+});

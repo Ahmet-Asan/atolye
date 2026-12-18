@@ -68,3 +68,7 @@ Atölye is a local, Turkish-language workshop for Flutter repositories. It uses 
 MIT. Ofis illüstrasyonu Atölye için ImageGen ile oluşturuldu.
 
 İzometrik sahnede karakterler ayak konumuna göre sıralanır. Özel oda çizimlerinde `foreground` alanı isteğe bağlıdır. Her öğede `points` sahne üzerinde yüzde cinsinden bir poligon, `depth` ise öğenin zeminle temas ettiği y yüzdesidir. Üst kat için varsayılan katmanlar beraber gelen ofis görseliyle eşleşir.
+
+Ofisin çizimdeki masaları ve ekranları oturma noktalarına bağlıdır. Masalara, kahve tezgâhına, balkona, banka ve çeşmeye sahneden tıklanabilir. Boş bir ajan varsa şehirdeki seçili noktaya gider.
+
+Poz kütüphanesi her tasarımı ayrı kaydeder. Klipler 24 kare/saniye örneklenir ve baş, gövde, kollar, bacaklar, koltuk ve eldeki eşya için dönüşüm kanalları içerir. `node scripts/author-motion-banks.mjs` açık sürümün kitaplığını yeniden oluşturur. Özel profil dizinini argüman olarak verdiğinizde o profilin `assets/motions.json` kitaplığı da oluşur.
