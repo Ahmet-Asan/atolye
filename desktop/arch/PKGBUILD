@@ -1,13 +1,13 @@
 pkgname="$ATOLYE_ARCH_PACKAGE"
 pkgver="$ATOLYE_ARCH_VERSION"
-pkgrel=2
+pkgrel=1
 pkgdesc='Yerel yapay zekâ geliştirme atölyesi'
 arch=('x86_64')
 url='https://github.com/Ahmet-Asan/atolye'
 license=('MIT')
 depends=('alsa-lib' 'at-spi2-core' 'cairo' 'dbus' 'expat' 'glib2' 'gtk3'
   'hicolor-icon-theme' 'libcups' 'libdrm' 'libx11' 'libxcb' 'libxcomposite'
-  'libxdamage' 'libxext' 'libxfixes' 'libxkbcommon' 'libxrandr' 'mesa' 'nspr' 'nss' 'pango')
+  'libxdamage' 'libxext' 'libxfixes' 'libxkbcommon' 'libxrandr' 'mesa' 'nspr' 'nss' 'pango' 'xorg-xwayland')
 optdepends=('git: Flutter Git worktrees and the example project'
   'xdg-desktop-portal-gnome: native GNOME file picker'
   'xdg-desktop-portal-kde: native KDE Plasma file picker')

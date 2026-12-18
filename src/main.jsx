@@ -69,6 +69,9 @@ function useOfficeLife(people, run, profile) {
   return { working, presence };
 }
 
+// Feet anchor the character in the same depth order as the scenery.
+const depthAt = (y) => 1 + Math.round(y * 2);
+
 function Person({ agent, isWorking, presence, index, onSelect }) {
   const [coat, skin, hair] = characters[agent.id] || characters.specialist;
   const [x, y] = presence?.point || homeOf(agent, index);
@@ -76,10 +79,14 @@ function Person({ agent, isWorking, presence, index, onSelect }) {
   const motion = isWorking && pose === 'resting' ? 'working' : pose;
   return <button type="button" className={`person ${motion}`} title={agent.name}
     data-pose={motion} aria-label={agent.name + ' kartını aç'} onClick={() => onSelect(agent.id)}
-    style={{ left: x + '%', top: y + '%', '--coat': coat, '--skin': skin, '--hair': hair, '--beat': index * -.55 + 's' }}>
+    style={{ left: x + '%', top: y + '%', '--coat': coat, '--skin': skin, '--hair': hair, '--beat': index * -.55 + 's', zIndex: depthAt(y),
+      '--perspective': 0.76 + y * 0.0032, '--facing': presence?.facing || 1 }}>
     <span className="person-shadow" />
     <span className="person-body" aria-hidden="true">
-      {agent.sprite ? <img className="person-sprite" src={agent.sprite} alt="" draggable="false" /> : <>
+      {agent.sprite ? <span className="sprite-frame">
+        {['whole', 'torso', 'left-foot', 'right-foot'].map((part) =>
+          <img key={part} className={`person-sprite ${part}`} src={agent.sprite} alt="" draggable="false" />)}
+      </span> : <>
         <i className="person-leg left" /><i className="person-leg right" />
         <i className="person-torso" /><i className="person-arm left" /><i className="person-arm right" />
         {agent.avatar ? <img className="person-portrait" src={agent.avatar} alt="" draggable="false" /> : <i className="person-head" />}
@@ -89,6 +96,13 @@ function Person({ agent, isWorking, presence, index, onSelect }) {
     {pose === 'listening' && <Music2 className="person-note" size={13} aria-hidden="true" />}
   </button>;
 }
+
+const officeForeground = [
+  { depth: 58, points: [[37, 46], [41, 49], [52, 52], [61, 55], [62, 59], [48, 57], [36, 53]] },
+  { depth: 63, points: [[61, 55], [68, 56], [81, 59], [96, 62], [95, 66], [84, 63], [70, 61], [61, 59]] },
+  { depth: 83, points: [[33, 56], [41, 64], [42, 70], [40, 80], [37, 82], [39, 71], [37, 64], [32, 60]] },
+  { depth: 92, points: [[54, 78], [55, 81], [73, 87], [90, 92], [89, 96], [54, 89], [53, 87]] },
+];
 
 function Office({ profile, agents, run, selected, onSelect, onBoard, noteCount, onWelcome, latest, floor, onFloor, expanded, onExpand, dialogOpen, onSymbol }) {
   const [zoom, setZoom] = useState(1);
@@ -130,12 +144,17 @@ function Office({ profile, agents, run, selected, onSelect, onBoard, noteCount, 
   }, [floor]);
 
   const room = floor === 'lower' ? profile.lowerFloor : floor === 'board' ? profile.board.room : null;
+  const scene = room?.image || profile?.officeImage || '/atelier.webp';
+  const foreground = room?.foreground || (floor === 'upper' && !profile?.officeImage ? officeForeground : []);
   const showBoard = profile?.board && floor === (profile.board.room ? 'board' : 'upper');
   return <section className="office" aria-label="Atölye haritası">
     <div className="map" ref={map}>
       <div className="world" style={{ width: `${zoom * 100}%` }}>
-        <img className="scene" src={room?.image || profile?.officeImage || '/atelier.webp'}
+        <img className="scene" src={scene}
           alt={room?.alt || 'Yönetim odası, planlama bölümü, geliştirme masaları ve test laboratuvarı olan izometrik ofis'} draggable="false" />
+        {foreground.map(({ points, depth }, index) => <img key={index} className="scene foreground"
+          src={scene} alt="" aria-hidden="true" draggable="false"
+          style={{ clipPath: `polygon(${points.map(([x, y]) => `${x}% ${y}%`).join(',')})`, zIndex: depthAt(depth) }} />)}
         {floor === 'upper' && <>
           {profile?.office?.desks.map((desk) => {
             const person = people.find((agent) => agent.desk === desk.id);

@@ -1,4 +1,4 @@
-#!/usr/bin/bash
+#!/bin/bash
 program='@PROGRAM@'
 
 for arg in "$@"; do

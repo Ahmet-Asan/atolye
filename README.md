@@ -18,7 +18,7 @@ Tarayıcıda [yerel Atölye’yi](http://127.0.0.1:4174/) açın. **Örnek göre
 
 `npm run desktop` ile Atölye kendi penceresinde açılır. **Depo seç** düğmesi işletim sisteminin klasör seçicisini açar. Bir Flutter deponuz yoksa **Flutter örneğiyle dene** seçeneği yeni bir örnek repo oluşturur. Sağlayıcı CLI'ı, Git ve Flutter sistemde ayrı kurulur.
 
-Masaüstü paketini kaynak koddan üretmek için `npm run package -- --linux AppImage` çalıştırın. Windows x64 taşınabilir paket hedefi `npm run package -- --win portable`. Arch tabanlı sistemler için `npm run package:arch` x86-64 `.pkg.tar.zst` paketi üretir. Paketin menü kaydı GNOME ve KDE Plasma için aynı uygulama kimliğini kullanır. Başlatıcı, X11 veya XWayland ekranı varsa bu yolu kullanır. Yerel Wayland’ı seçmek için `atolye --ozone-platform=wayland` komutunu kullanabilirsiniz.
+Masaüstü paketini kaynak koddan üretmek için `npm run package -- --linux AppImage` çalıştırın. Windows x64 taşınabilir paket hedefi `npm run package -- --win portable`. Arch tabanlı sistemler için `npm run package:arch` x86-64 `.pkg.tar.zst` paketi üretir. Ubuntu ve Debian tabanlı sistemler için `npm run package:deb` amd64 `.deb` paketi üretir. `npm run package:linux`, `makepkg` ve `dpkg-deb` kuruluysa iki Linux paketini aynı derlemeden üretir. Linux paketleri GNOME ve KDE Plasma için bir uygulama menüsü kaydı ekler. Başlatıcı, X11 veya XWayland ekranı varsa bu yolu kullanır. Yerel Wayland’ı seçmek için `atolye --ozone-platform=wayland` komutunu kullanabilirsiniz.
 
 ### Sağlayıcılar
 
@@ -54,3 +54,5 @@ Atölye is a local, Turkish-language workshop for Flutter repositories. It uses 
 ## Lisans
 
 MIT. Ofis illüstrasyonu Atölye için ImageGen ile oluşturuldu.
+
+İzometrik sahnede karakterler ayak konumuna göre sıralanır. Özel oda çizimlerinde `foreground` alanı isteğe bağlıdır. Her öğede `points` sahne üzerinde yüzde cinsinden bir poligon, `depth` ise öğenin zeminle temas ettiği y yüzdesidir. Üst kat için varsayılan katmanlar beraber gelen ofis görseliyle eşleşir.

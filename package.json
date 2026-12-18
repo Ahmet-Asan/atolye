@@ -1,6 +1,6 @@
 {
   "name": "atolye",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -13,7 +13,9 @@
     "desktop": "npm run build && electron .",
     "package": "npm run build && electron-builder --config desktop/build.cjs",
     "test": "node --test",
-    "package:arch": "bash desktop/arch/build.sh"
+    "package:arch": "bash desktop/arch/build.sh arch",
+    "package:deb": "bash desktop/arch/build.sh deb",
+    "package:linux": "bash desktop/arch/build.sh both"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",

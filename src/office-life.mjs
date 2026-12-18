@@ -21,7 +21,7 @@ const defaultSeats = { manager: [25, 37], developer: [61, 51], reviewer: [65, 87
 const destinations = ['management', 'planAisle', 'devEnd', 'labAisle', 'stairs'];
 const roomPaths = {
   board: { door: [84, 72], approach: [68, 65], destinations: [[45, 54], [51, 55], [57, 56]] },
-  lower: { door: [88, 50], approach: [81, 62], destinations: [[52, 69], [60, 70], [68, 71]] },
+  lower: { door: [88, 51], approach: [87, 80], destinations: [[83, 72], [84, 67], [85, 62]] },
 };
 const choices = (list, random) => list[Math.min(list.length - 1, Math.floor(random() * list.length))];
 
@@ -94,10 +94,12 @@ function trip(home, exit, floor, index, start, random) {
 export function currentPosition(state, now) {
   const segment = state.route.find((entry) => now < entry.end);
   if (!segment) return { floor: 'upper', point: state.home, pose: 'resting' };
-  if (segment.changeFloor) return { floor: segment.floor, point: segment.point, pose: segment.pose };
+  const direction = segment.point[0] - segment.from.point[0];
+  const facing = segment.pose === 'walking' && !segment.changeFloor && direction < -0.5 ? -1 : 1;
+  if (segment.changeFloor) return { floor: segment.floor, point: segment.point, pose: segment.pose, facing };
   const f = Math.max(0, Math.min(1, (now - segment.at) / (segment.end - segment.at)));
   return {
-    floor: segment.floor, pose: segment.pose,
+    floor: segment.floor, pose: segment.pose, facing,
     point: segment.from.point.map((value, index) => value + f * (segment.point[index] - value)),
   };
 }

@@ -3,9 +3,12 @@ set -euo pipefail
 app_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$app_root"
 
+format="${1:-arch}"
+case "$format" in arch|deb|both) ;; *) exit 2 ;; esac
+
 output="$(realpath -m -- "${ATOLYE_DESKTOP_OUTPUT:-release}")"
 mkdir -p -- "$output"
-build_dir="$(mktemp -d "$output/.arch-build-XXXXXX")"
+build_dir="$(mktemp -d "$output/.linux-build-XXXXXX")"
 trap 'rm -rf -- "$build_dir"' EXIT
 
 export ATOLYE_ARCH_VERSION
@@ -57,6 +60,11 @@ DESKTOP
 if command -v desktop-file-validate >/dev/null; then
   desktop-file-validate "$build_dir/$desktop_id.desktop"
 fi
+if [[ "$format" != arch ]]; then
+  bash desktop/deb.sh "$build_dir" "$output" "$title"
+fi
+if [[ "$format" == deb ]]; then exit 0; fi
+
 cp -- desktop/arch/{PKGBUILD,launch.sh} "$build_dir/"
 cd "$build_dir"
 makepkg --clean --cleanbuild --force --noconfirm
